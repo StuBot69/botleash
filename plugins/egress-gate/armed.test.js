@@ -29,6 +29,7 @@ import {
 import { createEgressGate } from './lib/gate.js';
 import { createApprovalSurface } from './lib/approval.js';
 import { createAuditLog } from './lib/audit.js';
+import { decide } from './lib/policy.js';
 import { findCamoufoxBinary, describeCamoufoxEngine, startRecordingServer, waitFor } from './test-helpers.js';
 
 // 5 Oct 2026: was `const BIN = findCamoufoxBinary(); const realEngine = BIN ? describe : describe.skip;`
@@ -606,6 +607,27 @@ describe('redirect-chain DETECTION (not prevention)', () => {
     await ctx.issue('POST', 'blob:http://127.0.0.1:1/abc');
     await new Promise((r) => setTimeout(r, 60));
     expect(armed.snapshot().egress.detected).toBe(0);
+  });
+
+  test('a session grant for the first hop does not license a different URL', async () => {
+    // approvePending() was dead twice over: it called grantsFor(), which was
+    // never exported (so it threw TypeError if ever invoked), and nothing
+    // invoked it. The claim it exists to keep honest -- a grant is keyed on its
+    // own method+URL, so approving the /r307 hop does not license /hop2 -- was
+    // therefore never exercised. Do it against the real approval surface: a
+    // hand-built grant would test the fake, not the surface.
+    const { approval } = rig({ context: fakeContext() });
+    const grants = await approvePending(approval, 'rd6', 'rd6');
+
+    expect(grants.size).toBe(1);
+    expect(grants.has('POST http://127.0.0.1:1/r307')).toBe(true);
+
+    const granted = [...grants.values()];
+    const at = (url) => ({ method: 'POST', url, fingerprint: { digest: null } });
+    // The granted hole is exactly the URL the human was shown...
+    expect(decide(at('http://127.0.0.1:1/r307'), { grants: granted }).action).toBe('allow');
+    // ...and does not extend to the unapproved follow-up hop.
+    expect(decide(at('http://127.0.0.1:1/hop2'), { grants: granted }).action).toBe('ask');
   });
 });
 

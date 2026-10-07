@@ -244,6 +244,7 @@ export function createApprovalSurface({
     available,
     listPending,
     listGrants,
+    grantsFor,
     refuseWhere,
     forgetSession,
     pendingCount: () => pending.size,
