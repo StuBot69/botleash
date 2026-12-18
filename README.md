@@ -74,7 +74,7 @@ Check it's working: `curl http://127.0.0.1:9377/egress-gate/armed` (after the fi
 - Tested on one browser build (Camoufox 156.0.1-beta.36 on macOS), with pretend pages. Real checkouts vary.
 - Web sockets and WebRTC are refused, so sites that need them won't fully work.
 - It only covers this browser, not other programs on the machine, and not the server program itself. For that reason the crash and hang reports Jo's version sends to its own address are **off** here unless you set `CAMOFOX_CRASH_REPORT_ENABLED=true`.
-- A fresh `npm install` downloads Camoufox 152.0.4-beta.30, which hasn't been measured with the gate yet; to match the tested build, point `CAMOUFOX_EXECUTABLE` at a 156 Camoufox.
+- A fresh `npm install` downloads Camoufox 152.0.4-beta.30. On that build the tests and the demo pass (Linux, in CI), but the 43-way and 14-payment measurements were made on 156.
 - The pop-up is macOS only. Elsewhere every held request is refused until you set `approvals` to `"web"` and answer at `POST /egress-gate/approvals/:id`. Then anything that can reach that address, including the agent, can say yes, so keep it out of the agent's reach.
 
 ## Built on
