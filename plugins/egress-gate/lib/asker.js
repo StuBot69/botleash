@@ -63,7 +63,7 @@ export function createMacAsker({ settle, log = () => {}, maxOpen = 2, now = () =
     shown += 1;
     let done = false;
     const finish = () => { if (!done) { done = true; open -= 1; } };
-    const args = SCRIPT.flatMap((line) => ['-e', line]).concat([describe(record), 'Lodestar: allow this?', String(secs)]);
+    const args = SCRIPT.flatMap((line) => ['-e', line]).concat([describe(record), 'BotLeash: allow this?', String(secs)]);
     let child;
     try {
       child = run('osascript', args, { timeout: (secs + 5) * 1000 }, (err, stdout) => {
