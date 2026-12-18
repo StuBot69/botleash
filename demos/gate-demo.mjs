@@ -107,6 +107,11 @@ if (!up) { say(`The browser server did not start. Is port ${PORT} free? Try DEMO
 const armed = await J('GET', '/egress-gate/armed');
 // 'armed' itself turns true only once the first tab opens; checked again below.
 if (!armed.data?.browserWide?.running) { say('The gate is not fully on, so the demo stops here.'); say(JSON.stringify(armed.data)); await cleanup(1); }
+const stats = await J('GET', '/egress-gate/stats');
+if (stats.data?.approvalsBy !== config.plugins['egress-gate'].approvals) {
+  // The demo's own settings did not reach the gate (it would be using someone's everyday settings instead).
+  say(`The gate is using "${stats.data?.approvalsBy}" approvals, not the demo's own settings, so the demo stops here.`); await cleanup(1);
+}
 say('Gate is on: every request that sends data out of the browser is held.\n');
 
 const userId = 'demo-agent';

@@ -11,13 +11,11 @@ command -v node >/dev/null || { echo "Needs Node.js 20 or newer: https://nodejs.
 if [ -z "${CAMOUFOX_EXECUTABLE:-}" ]; then
   for base in "$HOME/Library/Caches/camoufox" "$HOME/.cache/camoufox"; do
     found="$(ls -d "$base"/browsers/official/*/Camoufox.app/Contents/MacOS/camoufox "$base"/browsers/official/*/camoufox 2>/dev/null | head -1 || true)"
-    [ -n "$found" ] && { export CAMOUFOX_EXECUTABLE="$found"; break; }
+    if [ -n "$found" ]; then export CAMOUFOX_EXECUTABLE="$found"; break; fi
   done
 fi
-[ -n "${CAMOUFOX_EXECUTABLE:-}" ] && [ -x "$CAMOUFOX_EXECUTABLE" ] || {
-  echo "Can't find the Camoufox browser. Run: npx camoufox-js fetch"
-  echo "or set CAMOUFOX_EXECUTABLE to its path."
-  exit 1
-}
+if [ -z "${CAMOUFOX_EXECUTABLE:-}" ]; then
+  echo "(No Camoufox found in the usual places: the server will use the one npm install fetched.)"
+fi
 
 exec node demos/gate-demo.mjs

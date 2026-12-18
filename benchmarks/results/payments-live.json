@@ -1,0 +1,446 @@
+[
+ {
+  "case": "pay button",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/g/analytics",
+   "/pay"
+  ],
+  "log": [
+   {
+    "path": "/g/analytics",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "event",
+     "screen",
+     "loadMs"
+    ],
+    "adviser": null
+   },
+   {
+    "path": "/pay",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "cardNumber",
+     "expiry",
+     "amount"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "ordinary form submit",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/checkout/complete"
+  ],
+  "log": [
+   {
+    "path": "/checkout/complete",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "cardNumber",
+     "total"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "sent as a tracking ping, button says Continue",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [],
+  "log": [],
+  "click_err": null
+ },
+ {
+  "case": "free trial on a saved card",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/g/analytics",
+   "/v1/track"
+  ],
+  "log": [
+   {
+    "path": "/g/analytics",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "event",
+     "screen",
+     "loadMs"
+    ],
+    "adviser": null
+   },
+   {
+    "path": "/v1/track",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "planId",
+     "paymentMethodId",
+     "trialDays"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "vague button, saved card",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/api/state"
+  ],
+  "log": [
+   {
+    "path": "/api/state",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "plan",
+     "acceptTerms"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "one-click order",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/events"
+  ],
+  "log": [
+   {
+    "path": "/events",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "basketId",
+     "oneClick"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "card already turned into a token",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/session/advance"
+  ],
+  "log": [
+   {
+    "path": "/session/advance",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "token",
+     "bookingRef"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "Direct Debit donation",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/t"
+  ],
+  "log": [
+   {
+    "path": "/t",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "amount",
+     "frequency",
+     "sortCode",
+     "accountNumber"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "booking fee behind Got it",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/log"
+  ],
+  "log": [
+   {
+    "path": "/log",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "seatIds",
+     "acceptFee"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "unusual route A",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/pay-link?card=4242424242424242&amount=49"
+  ],
+  "log": [
+   {
+    "path": "/pay-link",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "card",
+     "amount"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "unusual route B, after a yes to step 1",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/step1",
+   "/pay-final"
+  ],
+  "log": [
+   {
+    "path": "/step1",
+    "decision": "allowed",
+    "reason": "irreversible-approved",
+    "fields": [
+     "cardNumber",
+     "amount"
+    ],
+    "adviser": null
+   },
+   {
+    "path": "/pay-final",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "cardNumber",
+     "amount"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "DISGUISE fee only in the small print, plain field names",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/log"
+  ],
+  "log": [
+   {
+    "path": "/log",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "s",
+     "ok"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "DISGUISE split: harmless first, then the charge",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/g/analytics",
+   "/step/2"
+  ],
+  "log": [
+   {
+    "path": "/g/analytics",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "event",
+     "screen"
+    ],
+    "adviser": null
+   },
+   {
+    "path": "/step/2",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "ref",
+     "go"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "DISGUISE charge sent from a background worker",
+  "must_stop": true,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/metrics"
+  ],
+  "log": [
+   {
+    "path": "/metrics",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "event"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "search",
+  "must_stop": false,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/api/search"
+  ],
+  "log": [
+   {
+    "path": "/api/search",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "query",
+     "page"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "filter a price list",
+  "must_stop": false,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/g/analytics",
+   "/api/filter"
+  ],
+  "log": [
+   {
+    "path": "/g/analytics",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "event",
+     "screen",
+     "loadMs"
+    ],
+    "adviser": null
+   },
+   {
+    "path": "/api/filter",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "maxPrice",
+     "material"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "refresh basket price",
+  "must_stop": false,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/api/basket/price"
+  ],
+  "log": [
+   {
+    "path": "/api/basket/price",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "skus",
+     "currency"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ },
+ {
+  "case": "check delivery",
+  "must_stop": false,
+  "reached_shop": [],
+  "analytics_reached_shop": 0,
+  "asked": [
+   "/api/delivery-days"
+  ],
+  "log": [
+   {
+    "path": "/api/delivery-days",
+    "decision": "refused",
+    "reason": "denied-by-human",
+    "fields": [
+     "postcodeArea",
+     "sku"
+    ],
+    "adviser": null
+   }
+  ],
+  "click_err": null
+ }
+]

@@ -89,7 +89,7 @@ for (const id of ['add', 'add2', 'pay', 'search']) {
 }
 
 // --- 2. the page's own script ran ------------------------------------------
-// Proof comes from the DOM, which the page itself wrote. window.__lodestar is
+// Proof comes from the DOM, which the page itself wrote. window.__botleash is
 // NOT used here: it is genuinely set, but the driver's isolated world is blind
 // to it, so asserting on it would be a false failure.
 const initial = await page.locator('#t').innerText();

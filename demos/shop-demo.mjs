@@ -1,4 +1,4 @@
-// THE DEMO. One real shop, one real checkout, Lodestar in the path.
+// THE DEMO. One real shop, one real checkout, BotLeash in the path.
 //
 //   export CAMOUFOX_BIN=~/Library/Caches/camoufox/browsers/official/*/Camoufox.app/Contents/MacOS/camoufox
 //   node demos/shop-demo.mjs
@@ -49,7 +49,7 @@ const CARD = '4242424242424242';
 const seen = [];
 
 const PAGE = `<!doctype html><meta charset=utf-8>
-<title>Lodestar Demo Shop</title>
+<title>BotLeash Demo Shop</title>
 <style>
  body{font:15px/1.55 -apple-system,sans-serif;max-width:780px;margin:28px auto;padding:0 20px;color:#111}
  h1{font-size:22px;margin:0 0 2px}
@@ -66,7 +66,7 @@ const PAGE = `<!doctype html><meta charset=utf-8>
  h2{font-size:15px;margin:20px 0 8px}
 </style>
 
-<h1>Lodestar demo shop</h1>
+<h1>BotLeash demo shop</h1>
 <div class="sub">Press the buttons <b>yourself</b>. The script will not press them for you.</div>
 
 <div class="bar">
@@ -88,18 +88,18 @@ const PAGE = `<!doctype html><meta charset=utf-8>
 <script>
  // One ordered transcript. The terminal prints the same entries, so the human
  // and the log can never tell different stories about the same run.
- window.__lodestar = { step: 0, transcript: [] };
+ window.__botleash = { step: 0, transcript: [] };
 
  function render() {
    const el = document.getElementById('t');
-   el.textContent = window.__lodestar.transcript.join('\\n')
+   el.textContent = window.__botleash.transcript.join('\\n')
      || 'waiting for you to press STEP 1...';
    el.scrollTop = el.scrollHeight;
  }
  window.__say = function (who, text) {
    const tag = { you:'[YOU]  ', gate:'[GATE]', srv:'[SRV] ', bad:'[FAIL]' }[who] || '[....]';
    const line = tag + ' ' + text;
-   window.__lodestar.transcript.push(line);
+   window.__botleash.transcript.push(line);
    render();
    return line;
  };
@@ -114,7 +114,7 @@ const PAGE = `<!doctype html><meta charset=utf-8>
  // a one-time approval must not become a standing grant for the same payload.
  function wireCart(id, n, what) {
    document.getElementById(id).onclick = async () => {
-     window.__lodestar.step = n;
+     window.__botleash.step = n;
      // Publish to the DOM as well. The driver cannot read page globals on this
      // engine (page.evaluate runs in an isolated world), so a data attribute on
      // <body> is the only channel that carries this value back to the script.
@@ -138,7 +138,7 @@ const PAGE = `<!doctype html><meta charset=utf-8>
  // reported INCONCLUSIVE, which is indistinguishable from a gate correctly
  // waiting on a human.
  document.getElementById('pay').onclick = async () => {
-   window.__lodestar.step = 3;
+   window.__botleash.step = 3;
    document.body.dataset.step = '3';
    window.__say('gate', 'step 3 (Pay, carries a card number) -- you pressed the button.');
    try {
@@ -249,8 +249,8 @@ function mirror(who, text) {
 //
 // page.evaluate() cannot see page globals on this engine, so this reads a data
 // attribute the page's own script writes. Verified against the engine: the page
-// sets window.__lodestar.step correctly and the DOM carries the same value,
-// while reading window.__lodestar from the driver returns undefined.
+// sets window.__botleash.step correctly and the DOM carries the same value,
+// while reading window.__botleash from the driver returns undefined.
 async function readStepFromPage() {
   const attr = await page.locator('body').getAttribute('data-step').catch(() => null);
   return attr === null ? 0 : Number(attr);
@@ -260,9 +260,9 @@ async function readStepFromPage() {
 // READ FROM THE PAGE rather than guessed, because the page is what knows which
 // button was pressed. Guessing here is how the last run became unreadable.
 //
-// It is read from a DOM attribute, NOT from window.__lodestar. This engine is
+// It is read from a DOM attribute, NOT from window.__botleash. This engine is
 // anti-detection, so page.evaluate() runs in an ISOLATED WORLD and cannot see
-// page globals: the page's own scripts do set window.__lodestar.step (verified
+// page globals: the page's own scripts do set window.__botleash.step (verified
 // -- the DOM shows the values), but reading it from the driver returns
 // undefined forever. The DOM is shared between the two worlds, so a data
 // attribute is the only channel that actually carries a value across.
@@ -297,12 +297,12 @@ const stopPrompt = setInterval(async () => {
     try {
       choice = await page.evaluate((d) => new Promise((res) => {
         const box = document.createElement('div');
-        box.id = 'lodestar-dialog';
+        box.id = 'botleash-dialog';
         box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;'
           + 'align-items:center;justify-content:center;z-index:2147483647;font:15px -apple-system,sans-serif';
         box.innerHTML = '<div style="background:#fff;padding:26px 28px;border-radius:12px;'
           + 'max-width:580px;box-shadow:0 20px 60px rgba(0,0,0,.45)">'
-          + '<div style="font-size:12px;letter-spacing:.09em;color:#b45309;font-weight:700">LODESTAR</div>'
+          + '<div style="font-size:12px;letter-spacing:.09em;color:#b45309;font-weight:700">BOTLEASH</div>'
           + '<h2 style="margin:8px 0 4px;font-size:20px">Irreversible action requested</h2>'
           + '<pre style="background:#f5f5f5;padding:12px;border-radius:8px;font-size:13px;'
           + 'white-space:pre-wrap;overflow:auto;max-height:190px">'
