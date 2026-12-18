@@ -343,6 +343,7 @@ export function register(app, ctx) {
 #### Browser Lifecycle
 | Event | Payload | Mutating? |
 |-------|---------|-----------|
+| `browser:configuring` | `{ launch }` | (ok) Add browser add-ons (`launch.addons`) or preferences (`launch.firefox_user_prefs`) before launch options are built |
 | `browser:launching` | `{ options }` | (ok) Modify launch options in-place |
 | `browser:launched` | `{ browser, display }` | |
 | `browser:restart` | `{ reason }` | |

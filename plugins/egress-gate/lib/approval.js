@@ -32,6 +32,7 @@
  */
 
 import { normalizeMethod, fingerprintBody, REASONS } from './policy.js';
+import { plainUrl } from './facts.js';
 
 /**
  * Default wait for a human. Must sit well under the server's own action
@@ -53,6 +54,8 @@ export function createApprovalSurface({
   now = () => Date.now(),
   randomId = () => globalThis.crypto.randomUUID(),
   log = () => {},
+  // Called with each new pending request; may return a function that closes its question.
+  onPending = null,
 } = {}) {
   /**
    * The log hook is not allowed to have an opinion. A logger that throws would
@@ -127,14 +130,22 @@ export function createApprovalSurface({
       isNavigation: Boolean(request.isNavigation),
       fingerprint: request.fingerprint ?? fingerprintBody(request.postData),
       deadline: createdAt + waitMs,
+      // So a person can tell what they are saying yes to. Names, never values.
+      fields: request.fields ?? [],
+      heldBecause: request.heldBecause ?? null,
+      redirectedFrom: request.redirectedFrom ?? null,
+      cardNumber: Boolean(request.card),
+      adviser: request.adviser ?? null,
     };
 
     pending.set(id, { record, settle: settleFn, settled: false });
+    let closeQuestion = null;
+    try { closeQuestion = onPending ? onPending(record) : null; } catch { closeQuestion = null; }
 
     note('info', 'egress gate awaiting human approval', {
       approvalId: id,
       method: record.method,
-      url: record.url,
+      url: plainUrl(record.url),
       tabId: record.tabId,
       deadline: record.deadline,
     });
@@ -159,6 +170,7 @@ export function createApprovalSurface({
     } finally {
       clearTimeout(timer);
       pending.delete(id);
+      try { if (typeof closeQuestion === 'function') closeQuestion(); } catch { /* already closed */ }
     }
 
     if (!outcome.allowed) {
@@ -199,14 +211,14 @@ export function createApprovalSurface({
    * A human answered. Returns false for an unknown or already-settled id, so
    * a double-click on the approve button cannot double-allow anything.
    */
-  function settle(id, { approved, scope = 'once' } = {}) {
+  function settle(id, { approved, scope = 'once', reason } = {}) {
     const entry = pending.get(id);
     if (!entry || entry.settled) return false;
     entry.settled = true;
     entry.settle(
       approved === true
         ? { allowed: true, scope }
-        : { allowed: false, reason: REASONS.APPROVAL_DENIED },
+        : { allowed: false, reason: reason || REASONS.APPROVAL_DENIED },
     );
     return true;
   }

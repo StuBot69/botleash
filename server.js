@@ -1380,7 +1380,12 @@ async function launchBrowserInstance() {
           excludeAddons: ['UBO'],
         });
       }
+      // Plugins may add browser add-ons and preferences here, before camoufox-js
+      // bakes them into its launch config.
+      const launch = {};
+      await pluginEvents.emitAsync('browser:configuring', { launch });
       const options = await buildLaunchOptionsWithGeoipFallback({
+        ...launch,
         executable_path: externalCamoufox?.executablePath,
         headless: useVirtualDisplay ? false : !useDesktopWindow,
         os: hostOS,
@@ -1668,7 +1673,14 @@ async function getSession(userId, { trace = false } = {}) {
 
       const created = { context, tabGroups: new Map(), pageLeases: new Set(), lastAccess: Date.now(), proxySessionId: sessionProxy?.sessionId || null, tracePath };
       sessions.set(key, created);
-      await pluginEvents.emitAsync('session:created', { userId: key, context });
+      // Plugins may open pages here (the egress gate proves itself this way). Hold
+      // a lease so the tab reaper cannot close a session that is still starting.
+      const starting = acquirePageLease(created);
+      try {
+        await pluginEvents.emitAsync('session:created', { userId: key, context });
+      } finally {
+        releasePageLease(created, starting);
+      }
       log('info', 'session created', {
         userId: key,
         proxyMode: proxyPool?.mode || null,

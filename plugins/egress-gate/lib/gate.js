@@ -41,6 +41,7 @@
  */
 
 import { describeRequest, decide, REASONS } from './policy.js';
+import { bodyKeys, describeBody } from './facts.js';
 
 /**
  * Describe a WebSocket handshake for the policy, WITHOUT touching policy.js.
@@ -122,11 +123,17 @@ function onceOnly(resolve, kind, onSecond) {
   };
 }
 
+function safeQuery(url) {
+  try { return new URL(url).search; } catch { return ''; }
+}
+
 export function createEgressGate({
   approval,
   audit,
   resolveTabId = () => ({ tabId: null }),
   log = () => {},
+  /** Browser-wide hold (./floor.js). It sees a request first; this layer is the backstop. Optional. */
+  floor = null,
   now = () => Date.now(),
   stats = {
     allowed: 0,
@@ -195,6 +202,11 @@ export function createEgressGate({
       await allow();
       return;
     }
+    // The browser-wide hold's own test shot. Let it reach that layer, which refuses it.
+    if (floor?.isProof(url)) {
+      await allow();
+      return;
+    }
 
     const { tabId } = resolveTabId({ userId, sessionKey, request });
     const describedWithTab = { ...described, tabId };
@@ -233,6 +245,14 @@ export function createEgressGate({
       return;
     }
 
+    // Already held and answered by the browser-wide layer: same session, method, address and contents, good once.
+    // That layer wrote the log entry, so this one does not write a second.
+    if (floor?.takePass({ userId: sessionKey, method: described.method, url: described.url, keys: await bodyKeys(request) })) {
+      stats.allowed += 1;
+      await allow();
+      return;
+    }
+
     // --- the irreversible class -------------------------------------------------
     stats.asked += 1;
 
@@ -249,11 +269,17 @@ export function createEgressGate({
       return;
     }
 
+    const facts = describeBody({ text: described.postData, query: safeQuery(described.url) });
+    Object.assign(base, { fields: facts.fields, heldBecause: 'sends-data' });
     const askedAt = now();
+
     let outcome;
     try {
       outcome = await approval.ask(
         {
+          fields: facts.fields,
+          card: facts.card,
+          heldBecause: base.heldBecause,
           method: described.method,
           url: described.url,
           userId,
@@ -526,6 +552,8 @@ export function createEgressGate({
     resolveTabOf,
     stats,
     audit,
+    /** The browser-wide hold reports what it decided, so the redirect watcher does not raise a false alarm. */
+    noteSeen: (r) => { try { observe(r); } catch { /* observation never changes a decision */ } },
     /** @internal set by ./armed.js */
     setObserver(fn) {
       observe = typeof fn === 'function' ? fn : () => {};

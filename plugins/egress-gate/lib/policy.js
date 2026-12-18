@@ -56,6 +56,7 @@ export const REASONS = Object.freeze({
   APPROVAL_TIMEOUT: 'approval-timeout',
   APPROVAL_DENIED: 'denied-by-human',
   APPROVAL_ERRORED: 'approval-path-errored',
+  ADVISER_BACKGROUND: 'adviser-sorted-as-background',
   UNAVAILABLE_DISABLED: 'gate-unavailable-gate-disabled',
 });
 

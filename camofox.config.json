@@ -19,7 +19,12 @@
     },
     "egress-gate": {
       "enabled": true,
-      "mode": "ask"
+      "mode": "ask",
+      "browserWide": true,
+      "approvals": "mac",
+      "maxQuestions": 2,
+      "diaryDir": "~/.camofox/egress-gate",
+      "adviser": { "enabled": false }
     }
   }
 }

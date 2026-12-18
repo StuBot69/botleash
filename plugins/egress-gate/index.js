@@ -30,8 +30,12 @@ import { createEgressGate } from './lib/gate.js';
 import { createApprovalSurface } from './lib/approval.js';
 import { createAuditLog } from './lib/audit.js';
 import { createArmedState, SCOPE } from './lib/armed.js';
+import { createFloor, CLOSED_PREFS } from './lib/floor.js';
+import { createAdviser } from './lib/adviser.js';
+import { createDiary } from './lib/diary.js';
 import { REASONS } from './lib/policy.js';
 import { SCOPES } from './lib/approval.js';
+import { createMacAsker } from './lib/asker.js';
 
 /**
  * The gate waits inside the click's own action budget. A page.route() handler
@@ -66,7 +70,12 @@ export async function register(app, ctx, pluginConfig = {}) {
   const audit = createAuditLog({
     capacity: Number(pluginConfig.auditCapacity) || 1000,
   });
-  const approval = createApprovalSurface({ timeoutMs, mode, log });
+  // approvals: "mac" = only the person at the Mac, by pop-up; the web route cannot approve. "web" = the old way.
+  const approvalsBy = pluginConfig.approvals === 'mac' ? 'mac' : 'web';
+  const asker = approvalsBy === 'mac'
+    ? createMacAsker({ settle: (id, answer) => approval.settle(id, answer), log, maxOpen: Number(pluginConfig.maxQuestions) || 2 })
+    : null;
+  const approval = createApprovalSurface({ timeoutMs, mode, log, onPending: asker ? asker.show : null });
 
   /**
    * Recover the tabId for the audit by reverse lookup from the live session
@@ -92,7 +101,48 @@ export async function register(app, ctx, pluginConfig = {}) {
     return { tabId: null };
   }
 
-  const gate = createEgressGate({ approval, audit, resolveTabId, log });
+  // The lasting log: every held request with its outcome, every page opened, and every read that carries data.
+  const diary = pluginConfig.diaryDir ? createDiary({ dir: pluginConfig.diaryDir, keepDays: Number(pluginConfig.diaryDays) || 90, log }) : null;
+  if (diary) audit.subscribe(diary);
+
+  let adviser = null;
+  if (pluginConfig.adviser?.enabled === true) {
+    if (config?.adviserApiKey) adviser = createAdviser({ ...pluginConfig.adviser, apiKey: config.adviserApiKey, log });
+    else log('warn', 'egress gate adviser is on but has no key; every held request goes to a person');
+  }
+
+  /** The open tab a held request came from, and what it says. Null unless exactly one tab matches. */
+  async function pageOf({ userId, address }) {
+    const session = sessions.get(ctx.normalizeUserId ? ctx.normalizeUserId(userId) : String(userId));
+    const same = [];
+    for (const group of session?.tabGroups?.values() ?? []) for (const [tabId, t] of group) if (t?.page?.url?.() === address) same.push({ tabId, page: t.page });
+    if (!address || same.length !== 1) return null;
+    if (!adviser) return { tabId: same[0].tabId };
+    const read = same[0].page.evaluate(() => ({ title: document.title, words: (document.body?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 2000) }));
+    read.catch(() => {});
+    const seen = await Promise.race([read, new Promise((r) => { setTimeout(() => r(null), 1500).unref?.(); })]);
+    return { tabId: same[0].tabId, ...seen };
+  }
+
+  // The browser-wide hold is on unless switched off by name. If it cannot start, register() throws and the gate is
+  // not quietly left covering less than it says.
+  const floorStats = {};
+  let floor = null; let gate = null;
+  if (pluginConfig.browserWide !== false) {
+    floor = createFloor({
+      approval, audit, log, adviser, pageOf, onRead: (row) => diary?.(row), stats: floorStats,
+      noteSeen: (r) => gate?.noteSeen(r),
+      onQuiet: async (userIds) => { for (const userId of userIds) await destroyUnarmedSession(userId); },
+    });
+    const addon = await floor.start();
+    floor.watchQuiet();
+    events.on('browser:configuring', ({ launch }) => {
+      launch.addons = [...(launch.addons ?? []), addon];
+      launch.firefox_user_prefs = { ...(launch.firefox_user_prefs ?? {}), ...CLOSED_PREFS };
+    });
+    events.on('server:shutdown', () => floor.stop());
+  }
+  gate = createEgressGate({ approval, audit, resolveTabId, log, floor });
 
   /**
    * The armed assertion. It answers one question an operator can act on: is the
@@ -146,6 +196,10 @@ export async function register(app, ctx, pluginConfig = {}) {
   events.on('session:created', async ({ userId, context }) => {
     try {
       const result = await armed.arm(context, { userId });
+      if (result.armed && floor && !(await floor.prove(context, { userId }))) {
+        armed.forget(userId);
+        throw Object.assign(new Error('the browser-wide hold did not catch its test request'), { reason: 'browser-wide-hold-not-proved' });
+      }
       publishArmedMetric();
       if (result.armed) return;
 
@@ -204,6 +258,7 @@ export async function register(app, ctx, pluginConfig = {}) {
     // Drop the watcher and its timers. A late timer firing for a session we
     // closed on purpose would raise an alarm about our own cleanup.
     armed.forget(userId);
+    floor?.forget(userId);
     approval.refuseWhere(
       (r) => userId != null && String(r.userId) === String(userId),
       REASONS.APPROVAL_DENIED,
@@ -244,7 +299,10 @@ export async function register(app, ctx, pluginConfig = {}) {
   app.get('/egress-gate/armed', middleware, (_req, res) => {
     const snap = armed.snapshot();
     publishArmedMetric();
-    res.status(snap.armed ? 200 : 503).json(snap);
+    const wide = floor
+      ? { ...floor.status(), holds: 'every request that sends data, from pages, frames, workers, service workers, beacons and each step of a redirect', refuses: 'web sockets, browser reports, unknown senders and unknown kinds of request', switchedOff: Object.keys(CLOSED_PREFS), partial: 'reads (GET) are held only when the address carries a card number, or names a commitment and carries data' }
+      : { running: false, warning: 'page-level gate only: workers, keepalive and redirects are NOT held' };
+    res.status(snap.armed ? 200 : 503).json({ ...snap, browserWide: wide });
   });
 
   app.get('/egress-gate/audit', middleware, (req, res) => {
@@ -256,7 +314,7 @@ export async function register(app, ctx, pluginConfig = {}) {
   });
 
   app.get('/egress-gate/stats', middleware, (_req, res) => {
-    res.json({ ...gate.stats, pending: approval.pendingCount(), audit: audit.counts(), mode, timeoutMs });
+    res.json({ ...gate.stats, ...floorStats, adviser: adviser?.stats() ?? null, approvalsBy, asker: asker?.stats() ?? null, pending: approval.pendingCount(), audit: audit.counts(), mode, timeoutMs });
   });
 
   app.get('/egress-gate/approvals/pending', middleware, (_req, res) => {
@@ -270,6 +328,10 @@ export async function register(app, ctx, pluginConfig = {}) {
   });
 
   app.post('/egress-gate/approvals/:id', middleware, (req, res) => {
+    if (approvalsBy === 'mac') {
+      // Only a button on the Mac pop-up can say yes. Anything asking here, including the agent itself, is told no.
+      return res.status(403).json({ error: 'approvals come only from the person at the Mac (pop-up); this address cannot approve', approvalsBy });
+    }
     const scope = SCOPES.includes(req.body?.scope) ? req.body.scope : 'once';
     const settled = approval.settle(req.params.id, {
       approved: req.body?.approved === true,

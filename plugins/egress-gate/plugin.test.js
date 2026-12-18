@@ -104,6 +104,8 @@ describe('egress-gate plugin', () => {
     const eventNames = [...ctx.events.listeners].map((l) => l.event).sort();
     expect(eventNames).toEqual([
       'browser:closed',
+      'browser:configuring',
+      'server:shutdown',
       'session:created',
       'session:destroyed',
       'tab:destroyed',
@@ -205,6 +207,18 @@ describe('egress-gate plugin', () => {
     h(req, res);
     expect(res.body.status).toBe(409);
     expect(res.body.json).toEqual({ error: 'no such pending approval, or it was already settled' });
+  });
+
+  test('with approvals: "mac" the web address cannot approve anything', async () => {
+    const app = fakeApp();
+    const ctx = fakeCtx();
+    await register(app, ctx, { approvals: 'mac' });
+
+    const h = findHandler(app, 'POST /egress-gate/approvals/:id');
+    const res = resStub();
+    h({ params: { id: 'any' }, body: { approved: true, scope: 'session' } }, res);
+    expect(res.body.status).toBe(403);
+    expect(res.body.json.approvalsBy).toBe('mac');
   });
 
   test('GET /egress-gate/grants requires sessionKey or userId', async () => {

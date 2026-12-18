@@ -6,7 +6,7 @@
  * switching it off."
  *
  * So this is append-only, in memory, bounded, and readable over HTTP. It is
- * intentionally NOT written to disk: an operator reading the decisions after
+ * NOT written to disk by this file (./diary.js keeps the lasting copy): an operator reading the decisions after
  * the fact is the use case, and a log file on disk becomes something people
  * rotate, ship, or delete. The cost of that choice is stated in the README --
  * decisions do not survive a restart, which is a real limit on "you can see
@@ -49,6 +49,12 @@ export function createAuditLog({ capacity = DEFAULT_AUDIT_CAPACITY, now = () => 
       // needs to know which one it was -- otherwise a refused socket looks like
       // a refused fetch and the audit cannot answer questions about either.
       transport: entry.transport ?? 'http',
+      // Which layer held it, what it was carrying (names only), and who sorted it.
+      layer: entry.layer ?? 'page',
+      heldBecause: entry.heldBecause ?? null,
+      redirectedFrom: entry.redirectedFrom ?? null,
+      fields: entry.fields ?? [],
+      adviser: entry.adviser ?? null,
     };
     entries.push(row);
     if (entries.length > capacity) entries.splice(0, entries.length - capacity);

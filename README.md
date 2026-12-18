@@ -656,7 +656,7 @@ unknown verb is not evidence of safety — never pass silently:
    answer with `POST /egress-gate/approvals/:id`) and wait.
 3. **Fail closed.** If approval is unavailable, unreachable, times out, or
    errors, the request is refused. There is no path to "allow" except a human
-   saying yes.
+   saying yes, or the optional adviser below for background traffic.
 4. Every irreversible decision is recorded — method, URL, allow/refuse, reason.
 
 Grants are exact: a `session` grant matches the same method and URL (no prefix,
@@ -666,25 +666,48 @@ never stored — only a length and a truncated SHA-256 — because a POST body i
 routinely a card number or session token and the log is the thing an operator
 reads.
 
+**Two layers, one question.** `context.route()` does not see everything a page
+can send: web workers, shared workers, service workers, keepalive requests,
+browser reports and the later steps of a redirect all go out beneath it. So a
+small add-on (`plugins/egress-gate/addon/`) runs inside the browser, sees every
+request first, and holds it until the gate answers. Anything it cannot place
+(unknown session, unknown kind of request, unreadable answer, no answer) is
+refused and logged. The route layer stays behind it as a backstop. A session that
+fails its own test request is closed, not served. Beacons, keepalive, WebRTC and
+WebTransport are switched off, because the first can leave unseen as a tab closes
+and the last two cannot be watched at all.
+
+Run `node probes/measure_send_routes.mjs PORT` against a running server to check
+every route on your own engine version. Do this after each browser update.
+
+**Reads (`GET`) are only partly covered.** A site may act on any address, and
+holding every read would make browsing impossible. Reads are held when the address
+carries a card number, a field such as `fee`, `accept` or `amount`, or a path such
+as `/pay` or `/delete` with data. Every page opened and every other read that
+carries data is let through and written to the log.
+
+**The log.** With `diaryDir` set, every decision and every notable read is also
+appended to one file a day, readable only by you, with values removed from
+addresses. Files are deleted after `diaryDays` (90).
+
+**The adviser (optional, off by default).** `"adviser": { "enabled": true }` plus
+`CAMOFOX_ADVISER_API_KEY` lets a decision model wave through background traffic so
+a person is asked less often. Fixed rules run first: anything with money, identity,
+contact or agreement fields, a card number, unreadable contents, a form, a delete,
+a redirect step, or no page to look at always goes to a person. It sends the site's
+address, page words and field names to an outside service, never field values.
+
 **Coverage limit — this gate protects actions that go through this server.**
 Anything driving Chrome directly (CDP), a real desktop browser, or any process
 that bypasses camofox-browser is not gated by this. WebSocket handshakes *are*
 intercepted — `context.routeWebSocket()` refuses them, including approved ones,
 because pass-through does not complete on this engine and a refused socket is
 diagnosable while a phantom connected one is not. Frames on a socket established
-outside the gated context, and requests made by service workers outside context
-attribution, remain outside the routing surface. This is stated here rather than
-left for someone to assume otherwise.
+by any other program remain outside it. This is stated here rather than left for
+someone to assume otherwise.
 
-Most significantly, **the follow-up hop of a 307/308 redirect chain is outside
-the routing surface.** The gate detects it — it is surfaced as an error-level
-`ungated_request` alert with `prevented: false` — but cannot prevent it, because
-the browser issues that hop below `context.route()`. The approval you gave for
-the first request does not carry to the second, and nothing asks. If a claim
-about redirect coverage ever matters to you, read the measurements before
-trusting it: see [`probes/README.md`](probes/README.md) and run
-`probes/measure_redirect_handler.mjs`. Those probes launch a real browser and
-assert against a real server, which is the layer the unit tests cannot reach.
+With `"browserWide": false` you get the route layer alone, and the routes listed
+above are **not** held. `/egress-gate/armed` says which you are running.
 
 **Cost.** Measured locally on the real engine: the gate adds roughly 11–65ms
 median to a click (it varies by request type and page). When a mutating request
