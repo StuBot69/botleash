@@ -15,7 +15,7 @@ On a pretend shop with a published test card, checked by the shop's own records,
 | Ways of sending data out of a page that reached the shop without a yes | **0 of 43** (27 of 43 before this work) |
 | Payments and commitments that reached the shop, including 3 deliberate disguises | **0 of 14** |
 | Ordinary and approved actions still working | 8 of 8 |
-| Gate tests | 250 of 250 |
+| Gate tests, both browsers | 269 of 269 |
 | Time to open a page, 10 real websites, two runs | median 1.10 s and 1.23 s with it, 1.05 s and 0.95 s without; same page text either way |
 
 The 43 ways include background workers, "send even if the page closes" requests, beacons, redirects, frames, new windows, and card numbers hidden in links.
@@ -24,7 +24,7 @@ Scripts and raw results: [`benchmarks/`](benchmarks/).
 
 ## How it works
 
-1. A browser add-on sees every request before it leaves, including ones from workers and redirects.
+1. A browser add-on (on Chrome, a local proxy) sees every request before it leaves, including ones from workers and redirects.
 2. Reading passes, except for addresses that carry a card number or name a payment.
 3. Anything that sends data is held. You get a pop-up: **No** (default), **Yes once**, or **Yes, this session**.
 4. No answer within about 25 seconds means no. At most two pop-ups at once; any extra requests are refused.
@@ -67,6 +67,20 @@ The gate's settings live in `camofox.config.json` under `plugins.egress-gate`:
 | `detailsFile` | none | A private file listing your own details. See below |
 | `rules` | none | Your rules for particular sites. See below |
 
+### Use Google Chrome instead (new, early)
+
+BotLeash runs Camoufox by default. It can drive the Google Chrome you already have instead. Add this to `camofox.config.json` and restart:
+
+```json
+"browser": { "engine": "chrome" }
+```
+
+Each launch gets a fresh, throwaway profile. Your own Chrome, its sign-ins and its history are never touched, and nothing extra is downloaded. If Chrome isn't in the usual place, add `"executablePath"`.
+
+Chrome lets no add-on wait for a person, so here BotLeash works as a small proxy on your machine. Every session's traffic goes through it, and Chrome is started so that it can't look up or reach any address another way. If BotLeash stops, Chrome has no way out. The pop-ups, rules, private details and log work the same.
+
+On Chrome 159 for Mac, 22 Dec 2026, with the same tests as above: **0 of 43** ways got out, **0 of 14** payments, and all 8 controls worked. Over 10 real websites, pages opened about as fast with the gate as without.
+
 ### Hold anything that carries my details
 
 A page can leak your email without sending a form: it only has to put it in the address of a picture or a link. List your details and BotLeash holds every address that carries one, and tells you which kind and where it's going.
@@ -98,11 +112,12 @@ Check it's working: `curl http://127.0.0.1:9377/egress-gate/armed` (after the fi
 - **Your listed details can still get out** if a page splits, reverses, scrambles, compresses or encrypts them, sends only part of one, or puts them somewhere other than the address (a header, a cookie, a lookup of a site's name). Details you didn't list aren't noticed. An agent could also test guesses by seeing what gets held.
 - A form or other send is held as always, but the pop-up doesn't say which of your details is inside it.
 - `neverPay` can miss a payment taken on another company's address, and a payment in disguise is asked about, not refused outright.
-- Tested on one browser build (Camoufox 156.0.1-beta.36 on macOS), with pretend pages. Real checkouts vary.
+- Tested on Camoufox 156.0.1-beta.36 and, more lightly, Chrome 159, both on macOS, with pretend pages. Real checkouts vary.
 - Web sockets and WebRTC are refused, so sites that need them won't fully work.
 - It only covers this browser, not other programs on the machine, and not the server program itself. For that reason the crash and hang reports Jo's version sends to its own address are **off** here unless you set `CAMOFOX_CRASH_REPORT_ENABLED=true`.
 - **If the browser kills our add-on while a request is waiting,** the add-on that replaces it cancels that request, and the gate refuses everything until the browser is restarted. If the replacement is killed within moments too, a request from a web worker still gets out (6 of 6 in our test, 22 Dec 2026). We have no fix for that yet.
 - Use Camoufox 156.0.1-beta.36, which a fresh `npm install` now downloads. **Earlier installs got 152, and on 152 the gate leaked:** that browser restarts add-ons whenever any page opens, which let go of requests being held (up to 9 of 24 in our test, found 22 Dec 2026). The gate now refuses to run on such a browser, and shuts everything down if its add-on ever restarts. A request already let go can't be called back.
+- **On Chrome,** BotLeash opens secure connections to look inside them, so it makes the certificate checks Chrome normally would: an expired, self-signed or wrong-name certificate is refused. It doesn't check whether a certificate has been revoked, doesn't know about certificates your workplace has added, and sites see an older kind of connection (HTTP/1.1). Uploads over 64 MB are refused, and it can't be used with an outside proxy yet. Chrome says it is automated, so some sites may turn it away.
 - The pop-up is macOS only. Elsewhere every held request is refused until you set `approvals` to `"web"` and answer at `POST /egress-gate/approvals/:id`. Then anything that can reach that address, including the agent, can say yes, so keep it out of the agent's reach.
 
 ## Built on

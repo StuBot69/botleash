@@ -29,8 +29,9 @@
 import { createEgressGate } from './lib/gate.js';
 import { createApprovalSurface } from './lib/approval.js';
 import { createAuditLog } from './lib/audit.js';
-import { createArmedState, SCOPE } from './lib/armed.js';
+import { CANARY_HOST, CHROME_SCOPE, createArmedState, SCOPE } from './lib/armed.js';
 import { createFloor, CLOSED_PREFS } from './lib/floor.js';
+import { createHoldingProxy } from './lib/proxy.js';
 import { createAdviser } from './lib/adviser.js';
 import { createDiary } from './lib/diary.js';
 import { REASONS } from './lib/policy.js';
@@ -38,6 +39,7 @@ import { SCOPES } from './lib/approval.js';
 import { createMacAsker } from './lib/asker.js';
 import { readDetails } from './lib/details.js';
 import { parseRules } from './lib/siterules.js';
+import './addon/rules.js';
 
 /**
  * The gate waits inside the click's own action budget. A page.route() handler
@@ -60,6 +62,10 @@ export async function register(app, ctx, pluginConfig = {}) {
     const rules = parseRules(pluginConfig.rules);
     const details = pluginConfig.detailsFile === undefined || pluginConfig.detailsFile === null ? null : readDetails(pluginConfig.detailsFile, { uploadsDir: ctx.config?.uploadsDir, log: ctx.log });
     if (pluginConfig.browserWide === false && (rules.any || details?.count)) throw new Error('site rules and your private details need "browserWide" to be on');
+    if (ctx.config?.browserEngine === 'chrome') {
+      if (pluginConfig.browserWide === false) throw new Error('on Chrome "browserWide" must stay on: the page-level gate alone would miss requests');
+      if (ctx.proxyPool) throw new Error('on Chrome an outside proxy (PROXY_HOST) is not supported yet');
+    }
     ready = { rules, details };
     await setUp(app, ctx, pluginConfig, ready);
   } catch (err) {
@@ -158,10 +164,11 @@ async function setUp(app, ctx, pluginConfig, { rules, details }) {
   // The browser-wide hold is on unless switched off by name. If it cannot start, this throws and register() refuses
   // every session, so the gate is not quietly left covering less than it says.
   const floorStats = {};
-  let floor = null; let gate = null;
+  let floor = null; let gate = null; let proxy = null;
+  const chrome = config?.browserEngine === 'chrome';
   if (pluginConfig.browserWide !== false) {
     floor = createFloor({
-      approval, audit, log, details, rules, adviser, pageOf, onRead: (row) => diary?.(row), stats: floorStats,
+      approval, audit, log, details, rules, adviser, pageOf, onlyLayer: chrome, onRead: (row) => diary?.(row), stats: floorStats,
       noteSeen: (r) => gate?.noteSeen(r),
       onRestart: async (userIds) => {
         approval.refuseWhere(() => true, REASONS.APPROVAL_DENIED);
@@ -169,16 +176,46 @@ async function setUp(app, ctx, pluginConfig, { rules, details }) {
       },
       onQuiet: async (userIds) => { for (const userId of userIds) await destroyUnarmedSession(userId); },
     });
-    const addon = await floor.start();
-    floor.watchQuiet();
-    events.on('browser:configuring', ({ launch }) => {
+    const addon = await floor.start({ addon: !chrome });
+    if (chrome) proxy = holdChrome(); else floor.watchQuiet();
+    events.on('browser:configuring', async ({ launch }) => {
+      if (proxy) { const o = await proxy.launchOptions(); launch.proxy = o.proxy; launch.args = [...(launch.args ?? []), ...o.args]; return; }
       floor.newBrowser();
       launch.addons = [...(launch.addons ?? []), addon];
       launch.firefox_user_prefs = { ...(launch.firefox_user_prefs ?? {}), ...CLOSED_PREFS };
     });
-    events.on('server:shutdown', () => floor.stop());
+    events.on('server:shutdown', () => { proxy?.stop(); floor.stop(); });
   }
   gate = createEgressGate({ approval, audit, resolveTabId, log, floor });
+
+  /** Chrome: one proxy per session, so every request arrives already labelled with whose it is. */
+  function holdChrome() {
+    const made = createHoldingProxy({
+      ask: (q) => floor.answer(q), log, canaryHost: CANARY_HOST, notable: globalThis.holdRules.notable,
+      noteSeen: (r) => gate?.noteSeen(r),
+      // Skip what floor.answer() writes down itself, so nothing is in the diary twice.
+      onRead: (n) => { if (!(rules.askNewSites && n.type === 'main_frame') && !details?.find(n.url)?.length) floor.note(n); },
+      pageFor,
+    });
+    events.on('session:creating', async ({ userId, contextOptions }) => {
+      contextOptions.proxy = { server: (await made.session(userId)).server };
+    });
+    return made;
+  }
+
+  /**
+   * The page a Chrome request came from. Chrome only tells us the referrer, which a page can switch off and which names
+   * a frame rather than the tab around it. So if it isn't one of this session's open tabs, and a tab is open on a
+   * "never pay" site, assume that one: the rule may then refuse a payment it needn't have, but never miss one.
+   */
+  function pageFor(userId, headers) {
+    const from = headers.referer ?? (headers.origin && headers.origin !== 'null' ? headers.origin : null);
+    const tabs = [];
+    try { for (const p of sessions.get(userId)?.context.pages() ?? []) tabs.push(p.url()); } catch { /* closing */ }
+    const site = (u) => { try { return new URL(u).origin; } catch { return null; } };
+    if (from && tabs.some((t) => site(t) === site(from))) return from;
+    return tabs.find((t) => rules.neverPayHere(t, t, null)) ?? from;
+  }
 
   /**
    * The armed assertion. It answers one question an operator can act on: is the
@@ -187,7 +224,9 @@ async function setUp(app, ctx, pluginConfig, { rules, details }) {
    * pass for "the gate works".
    */
   const armed = createArmedState({
-    gate,
+    // On Chrome the proxy is the only layer. A page-level route as well would ask every question twice.
+    gate: chrome ? { ...gate, installOnContext: async () => false, installWebSocketRoute: async () => false } : gate,
+    ...(chrome && { watch: false, scope: CHROME_SCOPE }),
     log,
     enabled,
     lookupSession: (userId) => sessions.get(ctx.normalizeUserId ? ctx.normalizeUserId(userId) : String(userId)),
@@ -295,6 +334,7 @@ async function setUp(app, ctx, pluginConfig, { rules, details }) {
     // closed on purpose would raise an alarm about our own cleanup.
     armed.forget(userId);
     floor?.forget(userId);
+    proxy?.forget(userId);
     approval.refuseWhere(
       (r) => userId != null && String(r.userId) === String(userId),
       REASONS.APPROVAL_DENIED,
@@ -336,7 +376,7 @@ async function setUp(app, ctx, pluginConfig, { rules, details }) {
     const snap = armed.snapshot();
     publishArmedMetric();
     const wide = floor
-      ? { ...floor.status(), holds: 'every request that sends data, from pages, frames, workers, service workers, beacons and each step of a redirect', refuses: 'web sockets, browser reports, unknown senders and unknown kinds of request', switchedOff: Object.keys(CLOSED_PREFS), partial: `reads (GET) are held only when the address carries a card number, or names a commitment and carries data${details?.count ? ', or carries one of your listed details' : ''}${rules.askNewSites ? ', or opens a site you have not approved' : ''}`, yourDetails: details?.count ?? 0, rules: { neverPay: rules.neverPay, askNewSites: rules.askNewSites, approvedSites: rules.approvedSites } }
+      ? { ...floor.status(), holds: 'every request that sends data, from pages, frames, workers, service workers, beacons and each step of a redirect', refuses: 'web sockets, browser reports, unknown senders and unknown kinds of request', switchedOff: chrome ? ['quic', 'direct connections', 'webrtc outside the proxy'] : Object.keys(CLOSED_PREFS), partial: `reads (GET) are held only when the address carries a card number, or names a commitment and carries data${details?.count ? ', or carries one of your listed details' : ''}${rules.askNewSites ? ', or opens a site you have not approved' : ''}`, yourDetails: details?.count ?? 0, rules: { neverPay: rules.neverPay, askNewSites: rules.askNewSites, approvedSites: rules.approvedSites } }
       : { running: false, warning: 'page-level gate only: workers, keepalive and redirects are NOT held' };
     res.status(snap.armed ? 200 : 503).json(hide({ ...snap, browserWide: wide }));
   });
@@ -401,6 +441,6 @@ async function setUp(app, ctx, pluginConfig, { rules, details }) {
     timeoutMs,
     headroomMs: APPROVAL_HEADROOM_MS,
     handlerTimeoutMs,
-    scope: SCOPE.detectionOfRedirectChains,
+    scope: (chrome ? CHROME_SCOPE : SCOPE).detectionOfRedirectChains,
   });
 }

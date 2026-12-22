@@ -13,12 +13,12 @@ describe('Tab Lifecycle', () => {
   
   // Server lifecycle managed by globalSetup/globalTeardown
   
-  test('health check returns camoufox engine', async () => {
+  test('health check names the engine in use', async () => {
     const client = createClient(serverUrl);
     const health = await client.health();
     
     expect(health.ok).toBe(true);
-    expect(health.engine).toBe('camoufox');
+    expect(health.engine).toBe(process.env.CAMOFOX_BROWSER_ENGINE || 'camoufox');
   });
   
   test('create tab without URL', async () => {

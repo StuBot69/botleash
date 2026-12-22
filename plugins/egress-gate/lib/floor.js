@@ -52,7 +52,7 @@ export const CLOSED_PREFS = Object.freeze({
 const NO_LASTS_MS = 30000;
 const SAME = (v) => v;
 
-export function createFloor({ approval, audit, details = null, rules = parseRules(), adviser = null, pageOf = async () => null, onRead = () => {}, stats = {}, noteSeen = () => {}, onQuiet = () => {}, onRestart = () => {}, log = () => {}, passTtlMs = 15000, quietMs = 30000, now = () => Date.now() }) {
+export function createFloor({ approval, audit, details = null, rules = parseRules(), adviser = null, pageOf = async () => null, onRead = () => {}, stats = {}, noteSeen = () => {}, onQuiet = () => {}, onRestart = () => {}, log = () => {}, onlyLayer = false, passTtlMs = 15000, quietMs = 30000, now = () => Date.now() }) {
   const key = randomUUID();
   const users = new Map();   // cookie store -> userId
   const proofs = new Map();  // nonce -> { userId, seen }
@@ -85,7 +85,7 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
     }
   }
 
-  const leavePass = (userId, method, url, key) => passes.push({ userId, method, url, key, until: now() + passTtlMs });
+  const leavePass = (userId, method, url, key) => onlyLayer || passes.push({ userId, method, url, key, until: now() + passTtlMs });
   /** Requests approved here, by the browser's own request number. Once the route layer lets one go, the browser sends
    *  it round again internally; that is the same request, not a new one, so it is not asked about twice. A step sent
    *  back by the SITE is different: the add-on marks it (q.bounced) and it is always asked about. */
@@ -204,7 +204,7 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
     return allow(out.reason, { approvalId: out.approvalId, grantedScope: out.grant?.scope, waitedMs: now() - t0 });
   }
 
-  async function start() {
+  async function start({ addon = true } = {}) {
     server = http.createServer((req, res) => {
       const chunks = []; let size = 0;
       const end = (code, o) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -231,6 +231,7 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
     await new Promise((ok, bad) => { server.once('error', bad); server.listen(0, '127.0.0.1', ok); });
     server.unref();
     origin = `http://127.0.0.1:${server.address().port}`;
+    if (!addon) return null; // Chrome: the proxy asks answer() directly
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'egress-hold-'));
     for (const f of ['manifest.json', 'rules.js', 'details.js', 'hold.js']) fs.copyFileSync(path.join(ADDON, f), path.join(dir, f));
     fs.writeFileSync(path.join(dir, 'config.js'), `const HOLD = ${JSON.stringify({ url: origin, key, details: Boolean(details?.count), sites: rules.askNewSites })};\n`, { mode: 0o600 });
@@ -266,7 +267,7 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
   }
 
   return {
-    start, prove, answer, watchQuiet, takePass, newBrowser,
+    start, prove, answer, watchQuiet, note: (n) => onRead(noteOf(n)), takePass, newBrowser,
     isProof: (url) => origin !== null && String(url).startsWith(`${origin}/proof/`),
     /** Yeses that outlast one request, for the grants page. Kinds and sites only. */
     remembered: (userId) => [...(said.get(String(userId))?.yes ?? [])],

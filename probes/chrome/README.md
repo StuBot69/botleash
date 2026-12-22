@@ -1,6 +1,8 @@
 # Could BotLeash hold Chrome? A feasibility test
 
-**Not a product, and not a claim that BotLeash works with Chrome.** `server.mjs` puts ordinary Chrome behind BotLeash's own decision code, with just enough of the server's API to run the published 43 ways and 14 payments unchanged. Run 22 Dec 2026 on Chrome 159.0.8154.113, macOS, headless, one run each, everything answered No.
+> This is the experiment that came first. The real Chrome support grew out of its `proxy` mode and lives in `plugins/egress-gate/lib/proxy.js`; see the main README.
+
+`server.mjs` puts ordinary Chrome behind BotLeash's own decision code, with just enough of the server's API to run the published 43 ways and 14 payments unchanged. Run 22 Dec 2026 on Chrome 159.0.8154.113, macOS, headless, one run each, everything answered No.
 
 | Way of holding | Got out, of 43 | Payments stopped | WebRTC packets out | Send escaped after the controller was killed |
 |---|---|---|---|---|
