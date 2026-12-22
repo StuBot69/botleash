@@ -4,5 +4,5 @@
   "version": "1.0",
   "browser_specific_settings": { "gecko": { "id": "egress-hold@localhost.invalid" } },
   "permissions": ["webRequest", "webRequestBlocking", "<all_urls>"],
-  "background": { "scripts": ["config.js", "rules.js", "hold.js"], "persistent": true }
+  "background": { "scripts": ["config.js", "rules.js", "details.js", "hold.js"], "persistent": true }
 }

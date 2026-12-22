@@ -36,6 +36,8 @@ import { createDiary } from './lib/diary.js';
 import { REASONS } from './lib/policy.js';
 import { SCOPES } from './lib/approval.js';
 import { createMacAsker } from './lib/asker.js';
+import { readDetails } from './lib/details.js';
+import { parseRules } from './lib/siterules.js';
 
 /**
  * The gate waits inside the click's own action budget. A page.route() handler
@@ -45,14 +47,42 @@ import { createMacAsker } from './lib/asker.js';
  */
 const APPROVAL_HEADROOM_MS = 5000;
 
+/**
+ * If anything about the gate can't be set up (settings that don't parse, a rule that makes no sense, a details file that
+ * can't be read, a part that won't start), the server must not carry on without it. The plugin loader would: it logs a
+ * plugin that fails and moves on. So the failure stops here, and every browser session is refused with the reason.
+ */
 export async function register(app, ctx, pluginConfig = {}) {
-  const { events, log, config, sessions, auth } = ctx;
-
-  const enabled = pluginConfig.enabled !== false;
-  if (!enabled) {
-    log('info', 'egress gate disabled by plugin config', { plugin: 'egress-gate' });
-    return;
+  let ready;
+  try {
+    if (ctx.plugin?.settingsError) throw new Error(`the settings file can't be used: ${ctx.plugin.settingsError}`);
+    if (pluginConfig.enabled === false) { ctx.log('info', 'egress gate disabled by plugin config', { plugin: 'egress-gate' }); return; }
+    const rules = parseRules(pluginConfig.rules);
+    const details = pluginConfig.detailsFile === undefined || pluginConfig.detailsFile === null ? null : readDetails(pluginConfig.detailsFile, { uploadsDir: ctx.config?.uploadsDir, log: ctx.log });
+    if (pluginConfig.browserWide === false && (rules.any || details?.count)) throw new Error('site rules and your private details need "browserWide" to be on');
+    ready = { rules, details };
+    await setUp(app, ctx, pluginConfig, ready);
+  } catch (err) {
+    lock(app, ctx, `BotLeash is refusing everything because ${ready?.details ? ready.details.hide(String(err?.message)) : err?.message}`);
   }
+}
+
+function lock(app, ctx, why) {
+  ctx.log('error', why, { plugin: 'egress-gate' });
+  ctx.events.on('session:created', async ({ userId }) => {
+    try { await ctx.destroySession(userId, { reason: 'egress_gate_locked' }); } catch { /* gone already, which is what we want */ }
+    throw new Error(why);
+  });
+  app.get('/egress-gate/armed', ctx.auth(), (_req, res) => { res.status(503).json({ armed: false, locked: why }); });
+}
+
+async function setUp(app, ctx, pluginConfig, { rules, details }) {
+  const { events, log, config, sessions, auth } = ctx;
+  const hide = details?.hide ?? ((v) => v);
+  // Page addresses also reach the server's own log. Take the details out of those too.
+  if (details?.count) ctx.addLogFilter?.((line) => hide(JSON.parse(JSON.stringify(line))));
+
+  const enabled = true;
 
   const handlerTimeoutMs = Number(config?.handlerTimeoutMs) || 30000;
   const configuredTimeout = Number(pluginConfig.timeoutMs) || 0;
@@ -69,13 +99,14 @@ export async function register(app, ctx, pluginConfig = {}) {
   const mode = pluginConfig.mode === 'passive' ? 'passive' : 'ask';
   const audit = createAuditLog({
     capacity: Number(pluginConfig.auditCapacity) || 1000,
+    hide,
   });
   // approvals: "mac" = only the person at the Mac, by pop-up; the web route cannot approve. "web" = the old way.
   const approvalsBy = pluginConfig.approvals === 'mac' ? 'mac' : 'web';
   const asker = approvalsBy === 'mac'
     ? createMacAsker({ settle: (id, answer) => approval.settle(id, answer), log, maxOpen: Number(pluginConfig.maxQuestions) || 2 })
     : null;
-  const approval = createApprovalSurface({ timeoutMs, mode, log, onPending: asker ? asker.show : null });
+  const approval = createApprovalSurface({ timeoutMs, mode, log, hide, onPending: asker ? asker.show : null });
 
   /**
    * Recover the tabId for the audit by reverse lookup from the live session
@@ -112,25 +143,25 @@ export async function register(app, ctx, pluginConfig = {}) {
   }
 
   /** The open tab a held request came from, and what it says. Null unless exactly one tab matches. */
-  async function pageOf({ userId, address }) {
+  async function pageOf({ userId, address, plain = false }) {
     const session = sessions.get(ctx.normalizeUserId ? ctx.normalizeUserId(userId) : String(userId));
     const same = [];
     for (const group of session?.tabGroups?.values() ?? []) for (const [tabId, t] of group) if (t?.page?.url?.() === address) same.push({ tabId, page: t.page });
     if (!address || same.length !== 1) return null;
-    if (!adviser) return { tabId: same[0].tabId };
+    if (!adviser || plain) return { tabId: same[0].tabId };
     const read = same[0].page.evaluate(() => ({ title: document.title, words: (document.body?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 2000) }));
     read.catch(() => {});
     const seen = await Promise.race([read, new Promise((r) => { setTimeout(() => r(null), 1500).unref?.(); })]);
     return { tabId: same[0].tabId, ...seen };
   }
 
-  // The browser-wide hold is on unless switched off by name. If it cannot start, register() throws and the gate is
-  // not quietly left covering less than it says.
+  // The browser-wide hold is on unless switched off by name. If it cannot start, this throws and register() refuses
+  // every session, so the gate is not quietly left covering less than it says.
   const floorStats = {};
   let floor = null; let gate = null;
   if (pluginConfig.browserWide !== false) {
     floor = createFloor({
-      approval, audit, log, adviser, pageOf, onRead: (row) => diary?.(row), stats: floorStats,
+      approval, audit, log, details, rules, adviser, pageOf, onRead: (row) => diary?.(row), stats: floorStats,
       noteSeen: (r) => gate?.noteSeen(r),
       onRestart: async (userIds) => {
         approval.refuseWhere(() => true, REASONS.APPROVAL_DENIED);
@@ -305,9 +336,9 @@ export async function register(app, ctx, pluginConfig = {}) {
     const snap = armed.snapshot();
     publishArmedMetric();
     const wide = floor
-      ? { ...floor.status(), holds: 'every request that sends data, from pages, frames, workers, service workers, beacons and each step of a redirect', refuses: 'web sockets, browser reports, unknown senders and unknown kinds of request', switchedOff: Object.keys(CLOSED_PREFS), partial: 'reads (GET) are held only when the address carries a card number, or names a commitment and carries data' }
+      ? { ...floor.status(), holds: 'every request that sends data, from pages, frames, workers, service workers, beacons and each step of a redirect', refuses: 'web sockets, browser reports, unknown senders and unknown kinds of request', switchedOff: Object.keys(CLOSED_PREFS), partial: `reads (GET) are held only when the address carries a card number, or names a commitment and carries data${details?.count ? ', or carries one of your listed details' : ''}${rules.askNewSites ? ', or opens a site you have not approved' : ''}`, yourDetails: details?.count ?? 0, rules: { neverPay: rules.neverPay, askNewSites: rules.askNewSites, approvedSites: rules.approvedSites } }
       : { running: false, warning: 'page-level gate only: workers, keepalive and redirects are NOT held' };
-    res.status(snap.armed ? 200 : 503).json({ ...snap, browserWide: wide });
+    res.status(snap.armed ? 200 : 503).json(hide({ ...snap, browserWide: wide }));
   });
 
   app.get('/egress-gate/audit', middleware, (req, res) => {
@@ -354,13 +385,14 @@ export async function register(app, ctx, pluginConfig = {}) {
   app.get('/egress-gate/grants', middleware, (req, res) => {
     const sessionKey = req.query.sessionKey || req.query.userId;
     if (!sessionKey) return res.status(400).json({ error: 'sessionKey or userId required' });
-    res.json({ sessionKey: String(sessionKey), grants: approval.listGrants(sessionKey) });
+    res.json(hide({ sessionKey: String(sessionKey), grants: approval.listGrants(sessionKey), alsoAgreed: floor?.remembered(sessionKey) ?? [] }));
   });
 
   app.delete('/egress-gate/grants', middleware, (req, res) => {
     const sessionKey = req.query.sessionKey || req.query.userId;
     if (!sessionKey) return res.status(400).json({ error: 'sessionKey or userId required' });
     approval.forgetSession(sessionKey);
+    floor?.forgetYeses(sessionKey);
     res.json({ ok: true });
   });
 

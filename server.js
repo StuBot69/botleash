@@ -128,13 +128,18 @@ const {
 } = await initMetrics({ enabled: CONFIG.prometheusEnabled });
 
 // --- Structured logging ---
+// Plugins can take private words out of log lines before they are written. A filter that fails loses the line's fields, not the secret.
+const logFilters = [];
 function log(level, msg, fields = {}) {
-  const entry = {
+  let entry = {
     ts: new Date().toISOString(),
     level,
     msg,
     ...fields,
   };
+  for (const filter of logFilters) {
+    try { entry = filter(entry); } catch { entry = { ts: entry.ts, level, msg: 'log line hidden: its filter failed' }; }
+  }
   const line = JSON.stringify(entry);
   if (level === 'error') {
     process.stderr.write(line + '\n');
@@ -8802,6 +8807,7 @@ const pluginCtx = {
   sessions,
   config: CONFIG,
   log,
+  addLogFilter: (filter) => { logFilters.push(filter); },
   events: pluginEvents,
   auth: authMiddleware,
   ensureBrowser,

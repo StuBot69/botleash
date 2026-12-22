@@ -282,7 +282,7 @@ export class GateDisarmedError extends Error {
  * fires and DNS is the only thing that happens -- which is exactly the failure
  * we need to detect, and it fails silently without this token to look for.
  */
-const CANARY_HOST = 'egress-gate-canary.invalid';
+export const CANARY_HOST = 'egress-gate-canary.invalid';
 
 /** Ticks of the watchdog. Watchdog staleness is judged against this. */
 const DEFAULT_WATCHDOG_INTERVAL_MS = 15000;

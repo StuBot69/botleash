@@ -1,17 +1,28 @@
 /* Runs inside the browser and sees every request, whichever part of the browser sent it: pages, frames, web
  * workers, shared workers, service workers, beacons, reports and every step of a redirect.
  * Reads pass at once unless rules.js says otherwise. Everything else waits for an explicit yes.
+ * Two more things wait if the person asked for them: a read whose address carries one of their own details, and (new
+ * sites rule) opening a page, so the gate can say whether the site is new.
  * No answer, a broken answer, or any error here means the request is cancelled. */
-/* global browser, HOLD, holdRules */
+/* global browser, HOLD, holdRules, holdDetails */
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const steps = new Map(); // requestId -> last address, so a redirect can say where it came from
 const bounced = new Set(); // requestIds the SITE has answered with a redirect
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const BOOT = crypto.randomUUID(); // new each time this add-on starts, so the gate can tell if it was ever restarted
-async function call(path, data) {
-  const r = await fetch(HOLD.url + path, { method: 'POST', headers: { 'x-hold-key': HOLD.key, 'content-type': 'application/json' }, body: JSON.stringify({ ...data, boot: BOOT }) });
+async function call(path, data, signal) {
+  const r = await fetch(HOLD.url + path, { method: 'POST', headers: { 'x-hold-key': HOLD.key, 'content-type': 'application/json' }, body: JSON.stringify({ ...data, boot: BOOT }), signal });
   return r.json();
 }
+/* The person's details come over the private line and live only in this add-on's memory: never on disk, never in a page.
+ * Until they arrive every read waits. If they never do, every read is cancelled. */
+async function fetchDetails() {
+  for (let i = 0; ; i++) {
+    // The time limit matters: asked this early, the browser sometimes never sends the question at all.
+    try { const { details } = await call('/hold/setup', {}, AbortSignal.timeout(1000)); if (Array.isArray(details)) return details; throw new Error('refused'); } catch (e) { if (i >= 10) throw e; await new Promise((r) => setTimeout(r, 200)); }
+  }
+}
+let mine = null; // set at the end of this file, once the listeners are in place
 async function bodyOf(d) {
   const b = d.requestBody;
   if (!b) return { kind: 'none' };
@@ -30,11 +41,12 @@ async function decide(d) {
   const read = READS.has(d.method);
   const socket = /^wss?:/i.test(d.url);
   const why = read && !socket ? holdRules.guardedRead(d.url, d.type) : null;
-  if (read && !socket && !why) {
+  const carries = mine && read && !socket ? holdDetails.find(d.url, await mine) : [];
+  if (read && !socket && !why && !carries.length && !(HOLD.sites && d.type === 'main_frame')) {
     if (holdRules.notable(d.url, d.type)) call('/hold/note', { method: d.method, url: d.url, type: d.type, store: d.cookieStoreId || null, from }).catch(() => {});
     return {};
   }
-  const answer = await call('/hold/ask', { method: d.method, url: d.url, type: d.type, id: d.requestId, bounced: back, store: d.cookieStoreId || null, tab: d.tabId, page: (d.frameAncestors && d.frameAncestors.length ? d.frameAncestors[d.frameAncestors.length - 1].url : d.documentUrl) || null, why, socket, from, body: await bodyOf(d) });
+  const answer = await call('/hold/ask', { method: d.method, url: d.url, type: d.type, id: d.requestId, bounced: back, store: d.cookieStoreId || null, tab: d.tabId, page: (d.frameAncestors && d.frameAncestors.length ? d.frameAncestors[d.frameAncestors.length - 1].url : d.documentUrl) || null, why, carries, socket, from, body: await bodyOf(d) });
   return { cancel: answer.allow !== true };
 }
 const passed = new Set(); // requestIds THIS run of the add-on has let through
@@ -47,5 +59,6 @@ browser.webRequest.onHeadersReceived.addListener((d) => { if (d.statusCode >= 30
 const forget = (d) => { passed.delete(d.requestId); steps.delete(d.requestId); bounced.delete(d.requestId); };
 browser.webRequest.onCompleted.addListener(forget, { urls: ['<all_urls>'] });
 browser.webRequest.onErrorOccurred.addListener(forget, { urls: ['<all_urls>'] });
+if (HOLD.details) { mine = fetchDetails(); mine.catch(() => {}); }
 call('/hold/beat', {}).catch(() => {}); // say hello at once: a restart must be noticed now, not in five seconds
 setInterval(() => { call('/hold/beat', {}).catch(() => {}); }, 5000);

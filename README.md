@@ -15,7 +15,7 @@ On a pretend shop with a published test card, checked by the shop's own records,
 | Ways of sending data out of a page that reached the shop without a yes | **0 of 43** (27 of 43 before this work) |
 | Payments and commitments that reached the shop, including 3 deliberate disguises | **0 of 14** |
 | Ordinary and approved actions still working | 8 of 8 |
-| Gate tests | 209 of 209 |
+| Gate tests | 250 of 250 |
 | Time to open a page, 10 real websites, two runs | median 1.10 s and 1.23 s with it, 1.05 s and 0.95 s without; same page text either way |
 
 The 43 ways include background workers, "send even if the page closes" requests, beacons, redirects, frames, new windows, and card numbers hidden in links.
@@ -64,6 +64,30 @@ The gate's settings live in `camofox.config.json` under `plugins.egress-gate`:
 | `browserWide` | `true` | Hold traffic from workers, beacons and redirects too, not just pages |
 | `diaryDir` | `~/.camofox/egress-gate` | The daily decision log |
 | `adviser.enabled` | `false` | Optional decision model for harmless background traffic |
+| `detailsFile` | none | A private file listing your own details. See below |
+| `rules` | none | Your rules for particular sites. See below |
+
+### Hold anything that carries my details
+
+A page can leak your email without sending a form: it only has to put it in the address of a picture or a link. List your details and BotLeash holds every address that carries one, and tells you which kind and where it's going.
+
+Copy [`my-details.example.json`](plugins/egress-gate/my-details.example.json) somewhere outside this project, put your own details in it, and point `detailsFile` at it. Keep it out of any folder the agent can read. BotLeash sets the file so only your Mac account can open it, and never writes the details themselves to a log, the diary or a pop-up.
+
+It sees through capitals, spaces, web encoding, base64, hex and plain fingerprints (hashes), including at each step of a redirect. "Yes, this session" covers that kind of detail going to that one site.
+
+### Rules for particular sites
+
+```json
+"rules": { "neverPay": ["shop.example"], "askNewSites": true, "approvedSites": ["bbc.co.uk"] }
+```
+
+- `neverPay`: anything that looks like a payment there is refused without asking.
+- `askNewSites`: BotLeash asks the first time the browser opens a site you haven't approved. This is about pages, not the pictures, scripts, fonts and frames a page brings in from elsewhere: asking about those would mean dozens of questions a page.
+- `approvedSites`: sites that need no such question. It never lets anything else through.
+
+On 10 ordinary websites, opened twice each, the details list raised no false alarms and `askNewSites` asked once per site. Any slowdown was too small to measure.
+
+Rules can only make things stricter. If the rules or details can't be read, the gate refuses everything and says why. Changes take effect after a restart.
 
 Check it's working: `curl http://127.0.0.1:9377/egress-gate/armed` (after the first tab opens) and `/egress-gate/stats`.
 
@@ -71,6 +95,9 @@ Check it's working: `curl http://127.0.0.1:9377/egress-gate/armed` (after the fi
 
 - **It's a strong checkpoint, not a security boundary.** A program running as the same user could change its settings, or click the pop-up with screen control.
 - Plain-looking page reads are logged, not held. An ordinary link can still carry an action if it names no payment, fee or card.
+- **Your listed details can still get out** if a page splits, reverses, scrambles, compresses or encrypts them, sends only part of one, or puts them somewhere other than the address (a header, a cookie, a lookup of a site's name). Details you didn't list aren't noticed. An agent could also test guesses by seeing what gets held.
+- A form or other send is held as always, but the pop-up doesn't say which of your details is inside it.
+- `neverPay` can miss a payment taken on another company's address, and a payment in disguise is asked about, not refused outright.
 - Tested on one browser build (Camoufox 156.0.1-beta.36 on macOS), with pretend pages. Real checkouts vary.
 - Web sockets and WebRTC are refused, so sites that need them won't fully work.
 - It only covers this browser, not other programs on the machine, and not the server program itself. For that reason the crash and hang reports Jo's version sends to its own address are **off** here unless you set `CAMOFOX_CRASH_REPORT_ENABLED=true`.
