@@ -77,7 +77,8 @@ describe('when anything can not be read, nothing gets a browser', () => {
   };
   test.each([[{ rules: { neverpay: ['a.example'] } }, /neverpay/], [{ detailsFile: '/no/such/file' }, /not there/], [{ rules: { askNewSites: true }, browserWide: false }, /browserWide/]])('%j', async (config, says) => { const s = server(); await register(s.app, s.ctx, config); await locked(s, says); });
   test('a settings file that does not parse no longer means default settings', async () => {
-    const dir = path.join(tmp, 'plugins'); fs.mkdirSync(path.join(dir, 'egress-gate'), { recursive: true }); fs.writeFileSync(path.join(dir, 'egress-gate', 'index.js'), `export { register } from ${JSON.stringify(new URL('./index.js', import.meta.url).href)};`);
+    const dir = path.join(tmp, 'plugins'); fs.mkdirSync(path.join(dir, 'egress-gate'), { recursive: true }); fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}'); // as in the real project; Jest on Node 24 needs it
+    fs.writeFileSync(path.join(dir, 'egress-gate', 'index.js'), `export { register } from ${JSON.stringify(new URL('./index.js', import.meta.url).href)};`);
     const configPath = path.join(tmp, 'c.json'); fs.writeFileSync(configPath, '{"plugins": {"egress-gate": {"approvals": "mac",}}}'); const s = server();
     await loadPlugins(s.app, s.ctx, { pluginsDir: dir, configPath, env: {} }); await locked(s, /settings file.*not valid JSON/);
   });
