@@ -3,6 +3,7 @@ import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import { launchServer } from '../../lib/launcher.js';
 import { loadConfig } from '../../lib/config.js';
+import { browserEnv } from '../helpers/browserEnv.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -18,7 +19,7 @@ async function startServerWithApiKey(apiKey) {
   serverProcess = launchServer({
     pluginDir,
     port,
-    env: { ...cfg.serverEnv, CAMOFOX_API_KEY: apiKey, DEBUG_RESPONSES: 'false' },
+    env: { ...cfg.serverEnv, ...browserEnv(cfg), CAMOFOX_API_KEY: apiKey, DEBUG_RESPONSES: 'false' },
     log: { info: () => {}, error: (msg) => console.error(msg) },
   });
 
@@ -40,7 +41,7 @@ async function startServerWithoutApiKey() {
   const cfg = loadConfig();
   const pluginDir = path.join(__dirname, '../..');
 
-  const env = { ...cfg.serverEnv, DEBUG_RESPONSES: 'false' };
+  const env = { ...cfg.serverEnv, ...browserEnv(cfg), DEBUG_RESPONSES: 'false' };
   delete env.CAMOFOX_API_KEY;
 
   serverProcess = launchServer({

@@ -2,6 +2,7 @@ import path from 'path';
 import { fileURLToPath } from 'node:url';
 import { launchServer } from '../../lib/launcher.js';
 import { loadConfig } from '../../lib/config.js';
+import { browserEnv } from './browserEnv.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -36,7 +37,7 @@ async function startServer(port = 0, extraEnv = {}) {
   serverProcess = launchServer({
     pluginDir,
     port: usePort,
-    env: { ...cfg.serverEnv, DEBUG_RESPONSES: 'false', ...extraEnv },
+    env: { ...cfg.serverEnv, ...browserEnv(cfg), DEBUG_RESPONSES: 'false', ...extraEnv },
     log,
   });
 
