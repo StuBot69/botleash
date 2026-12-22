@@ -132,11 +132,16 @@ export async function register(app, ctx, pluginConfig = {}) {
     floor = createFloor({
       approval, audit, log, adviser, pageOf, onRead: (row) => diary?.(row), stats: floorStats,
       noteSeen: (r) => gate?.noteSeen(r),
+      onRestart: async (userIds) => {
+        approval.refuseWhere(() => true, REASONS.APPROVAL_DENIED);
+        for (const userId of new Set([...userIds, ...sessions.keys()])) await destroyUnarmedSession(userId);
+      },
       onQuiet: async (userIds) => { for (const userId of userIds) await destroyUnarmedSession(userId); },
     });
     const addon = await floor.start();
     floor.watchQuiet();
     events.on('browser:configuring', ({ launch }) => {
+      floor.newBrowser();
       launch.addons = [...(launch.addons ?? []), addon];
       launch.firefox_user_prefs = { ...(launch.firefox_user_prefs ?? {}), ...CLOSED_PREFS };
     });
@@ -198,7 +203,7 @@ export async function register(app, ctx, pluginConfig = {}) {
       const result = await armed.arm(context, { userId });
       if (result.armed && floor && !(await floor.prove(context, { userId }))) {
         armed.forget(userId);
-        throw Object.assign(new Error('the browser-wide hold did not catch its test request'), { reason: 'browser-wide-hold-not-proved' });
+        throw Object.assign(new Error(floor.status().restarted ? 'this browser restarts the hold whenever a page opens, so it cannot be trusted; use Camoufox 156.0.1-beta.36' : 'the browser-wide hold did not catch its test request'), { reason: 'browser-wide-hold-not-proved' });
       }
       publishArmedMetric();
       if (result.armed) return;

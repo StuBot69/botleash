@@ -169,3 +169,22 @@ test('the diary survives a restart, is private to this user, and holds no values
   expect(fs.statSync(path.join(dir, files[0])).mode & 0o077).toBe(0);
   fs.rmSync(dir, { recursive: true });
 });
+
+describe('the add-on must start once and stay up', () => {
+  test('a second start refuses the held request, everything after it, and ends the sessions', async () => {
+    const ended = []; const t = await up({ timeoutMs: 2000, onRestart: (u) => ended.push(...u) });
+    await t.post('/hold/beat', { boot: 'one' }); expect(await t.join()).toBe(true);
+    const held = t.ask({ boot: 'one' }); for (let i = 0; i < 50 && !t.approval.pendingCount(); i++) await tick();
+    await t.post('/hold/beat', { boot: 'two' }); await t.answer(true);
+    expect((await held).allow).toBe(false);
+    for (const boot of ['one', 'two', undefined]) expect((await t.ask({ boot })).allow).toBe(false);
+    expect(ended).toEqual(['u1']); expect(t.floor.status()).toMatchObject({ running: false, restarted: true });
+    expect(await t.join()).toBe(false);
+  });
+  test('a new browser starts clean, and the old add-on is no longer believed', async () => {
+    const t = await up(); await t.post('/hold/beat', { boot: 'one' }); t.floor.newBrowser();
+    await t.post('/hold/beat', { boot: 'one' }); await t.post('/hold/beat', { boot: 'two' });
+    expect(t.floor.status().restarted).toBe(false); expect(await t.join()).toBe(true);
+    const yes = t.ask({ boot: 'two' }); await t.answer(true); expect((await yes).allow).toBe(true);
+  });
+});

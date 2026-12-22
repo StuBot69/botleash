@@ -120,12 +120,9 @@ describe('Tab Lifecycle Contract', () => {
       try {
         const { tabId } = await client.createTab(`${testSiteUrl}/popup-source`);
 
-        // Trigger the browser primitive directly. This suite verifies popup
-        // registration, not the separate /click route and its ref rebuilding.
-        await client.request('POST', `/tabs/${tabId}/evaluate`, {
-          userId: client.userId,
-          expression: "document.querySelector('#blankLink').click()",
-        });
+        // A real click. Camoufox 156 blocks new tabs opened by a script alone,
+        // as everyday browsers do (measured: a real click opens it, .click() does not).
+        await client.request('POST', `/tabs/${tabId}/click`, { userId: client.userId, selector: '#blankLink' });
 
         // Wait briefly for popup event to register
         await new Promise(r => setTimeout(r, 1500));

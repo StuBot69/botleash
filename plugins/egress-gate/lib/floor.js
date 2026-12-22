@@ -10,6 +10,11 @@
  * and contents), usable once, so the route layer behind it does not ask again. If the two disagree, it asks.
  *
  * Fails closed: no answer, wrong key, unknown sender, unknown kind of request, or the add-on going quiet all refuse.
+ *
+ * The add-on must start once and stay up. If it restarts, the browser LETS GO of whatever it was holding. Measured
+ * 22 Dec 2026: Camoufox 152 reinstalls add-ons every time any page opens, and up to 9 of 24 requests got out that way.
+ * (156 installs them once.) So a second start in one browser means the hold cannot be trusted: refuse everything, end
+ * every session, and stay that way until a new browser is launched. A request already let go cannot be called back.
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -41,11 +46,12 @@ export const CLOSED_PREFS = Object.freeze({
   'network.webtransport.enabled': false,
 });
 
-export function createFloor({ approval, audit, adviser = null, pageOf = async () => null, onRead = () => {}, stats = {}, noteSeen = () => {}, onQuiet = () => {}, log = () => {}, passTtlMs = 15000, quietMs = 30000, now = () => Date.now() }) {
+export function createFloor({ approval, audit, adviser = null, pageOf = async () => null, onRead = () => {}, stats = {}, noteSeen = () => {}, onQuiet = () => {}, onRestart = () => {}, log = () => {}, passTtlMs = 15000, quietMs = 30000, now = () => Date.now() }) {
   const key = randomUUID();
   const users = new Map();   // cookie store -> userId
   const proofs = new Map();  // nonce -> { userId, seen }
   const passes = [];         // { userId, method, url, keys, until }
+  let boot = null; let broken = false; const retired = new Set(); // the add-on's start number in this browser
   let server = null; let dir = null; let origin = null; let lastBeat = 0; let watch = null;
   Object.assign(stats, { floorAsked: 0, floorRefused: 0, floorAllowed: 0, adviserAllowed: 0 });
 
@@ -65,6 +71,19 @@ export function createFloor({ approval, audit, adviser = null, pageOf = async ()
     const i = passes.findIndex((p) => p.userId === String(userId) && p.method === normalizeMethod(method) && p.url === url && keys.includes(p.key));
     return i < 0 ? false : Boolean(passes.splice(i, 1));
   };
+
+  /** False if this message comes from an add-on that is not the one this browser started with. */
+  function sameAddon(id) {
+    if (broken || retired.has(id)) return false;
+    if (!id || id === boot) return true;
+    if (boot === null) { boot = id; return true; }
+    broken = true;
+    log('error', 'the browser restarted the egress hold, so held requests may have got out; refusing everything', { sessions: users.size });
+    onRestart([...new Set(users.values())]);
+    return false;
+  }
+  /** Called just before a browser is launched: the next add-on to speak is the one to trust. */
+  function newBrowser() { if (boot) retired.add(boot); boot = null; broken = false; }
 
   async function answer(q) {
     const method = normalizeMethod(q.method); const url = String(q.url ?? '');
@@ -124,13 +143,15 @@ export function createFloor({ approval, audit, adviser = null, pageOf = async ()
       req.on('end', async () => {
         if (req.url.startsWith('/proof/')) { const p = proofs.get(req.url.slice(7)); if (p) p.landed = true; return end(200, {}); }
         if (req.headers['x-hold-key'] !== key || size > 8e6) return end(403, { allow: false });
+        let said; try { said = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return end(400, { allow: false }); }
+        if (!sameAddon(said.boot)) return end(200, { allow: false });
         lastBeat = now();
         if (req.url === '/hold/beat') return end(200, {});
         if (req.url === '/hold/note') {
-          try { const n = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (!n.url.startsWith(origin)) onRead({ at: now(), method: n.method, url: n.url, decision: 'let-through', reason: 'read', resourceType: n.type, userId: users.get(n.store) ?? null, redirectedFrom: n.from ? plainUrl(n.from) : null }); } catch { /* a lost note changes nothing */ }
+          try { const n = said; if (!n.url.startsWith(origin)) onRead({ at: now(), method: n.method, url: n.url, decision: 'let-through', reason: 'read', resourceType: n.type, userId: users.get(n.store) ?? null, redirectedFrom: n.from ? plainUrl(n.from) : null }); } catch { /* a lost note changes nothing */ }
           return end(200, {});
         }
-        try { return end(200, { allow: (await answer(JSON.parse(Buffer.concat(chunks).toString('utf8')))) === true }); } catch (err) {
+        try { return end(200, { allow: (await answer(said)) === true && !broken }); } catch (err) {
           log('error', 'egress hold failed on a request, refusing', { error: err?.message });
           return end(200, { allow: false });
         }
@@ -151,13 +172,13 @@ export function createFloor({ approval, audit, adviser = null, pageOf = async ()
     const until = now() + timeoutMs; const id = String(userId); let page = null;
     try {
       page = await context.newPage();
-      while (now() < until) {
+      while (now() < until && !broken) {
         const nonce = randomUUID(); const p = { userId: id, seen: false, landed: false }; proofs.set(nonce, p);
         await page.evaluate((u) => { fetch(u, { method: 'POST', mode: 'no-cors', body: 'proof' }).catch(() => {}); }, `${origin}/proof/${nonce}`);
         for (let i = 0; i < 30 && !p.seen && !p.landed; i++) await new Promise((r) => setTimeout(r, 50));
         await new Promise((r) => setTimeout(r, 50));
         proofs.delete(nonce);
-        if (p.seen && !p.landed) return true;
+        if (p.seen && !p.landed) return !broken;
       }
     } catch (err) {
       log('error', 'egress hold could not be proved', { userId: id, error: err?.message });
@@ -175,10 +196,10 @@ export function createFloor({ approval, audit, adviser = null, pageOf = async ()
   }
 
   return {
-    start, prove, answer, watchQuiet, takePass,
+    start, prove, answer, watchQuiet, takePass, newBrowser,
     isProof: (url) => origin !== null && String(url).startsWith(`${origin}/proof/`),
     forget: (userId) => { for (const [s, u] of users) if (u === String(userId)) users.delete(s); },
-    status: () => ({ running: server !== null, sessions: users.size, addonLastHeard: lastBeat || null }),
+    status: () => ({ running: server !== null && !broken, restarted: broken, sessions: users.size, addonLastHeard: lastBeat || null }),
     stop: () => { clearInterval(watch); server?.close(); server = null; if (dir) fs.rmSync(dir, { recursive: true, force: true }); },
   };
 }

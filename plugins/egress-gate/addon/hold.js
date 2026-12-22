@@ -7,8 +7,9 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const steps = new Map(); // requestId -> last address, so a redirect can say where it came from
 const bounced = new Set(); // requestIds the SITE has answered with a redirect
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const BOOT = crypto.randomUUID(); // new each time this add-on starts, so the gate can tell if it was ever restarted
 async function call(path, data) {
-  const r = await fetch(HOLD.url + path, { method: 'POST', headers: { 'x-hold-key': HOLD.key, 'content-type': 'application/json' }, body: JSON.stringify(data) });
+  const r = await fetch(HOLD.url + path, { method: 'POST', headers: { 'x-hold-key': HOLD.key, 'content-type': 'application/json' }, body: JSON.stringify({ ...data, boot: BOOT }) });
   return r.json();
 }
 async function bodyOf(d) {
@@ -36,9 +37,15 @@ async function decide(d) {
   const answer = await call('/hold/ask', { method: d.method, url: d.url, type: d.type, id: d.requestId, bounced: back, store: d.cookieStoreId || null, tab: d.tabId, page: (d.frameAncestors && d.frameAncestors.length ? d.frameAncestors[d.frameAncestors.length - 1].url : d.documentUrl) || null, why, socket, from, body: await bodyOf(d) });
   return { cancel: answer.allow !== true };
 }
-browser.webRequest.onBeforeRequest.addListener((d) => decide(d).catch(() => ({ cancel: true })), { urls: ['<all_urls>', 'ws://*/*', 'wss://*/*'] }, ['blocking', 'requestBody']);
+const passed = new Set(); // requestIds THIS run of the add-on has let through
+browser.webRequest.onBeforeRequest.addListener((d) => decide(d).catch(() => ({ cancel: true })).then((r) => { if (r.cancel) passed.delete(d.requestId); else passed.add(d.requestId); return r; }), { urls: ['<all_urls>', 'ws://*/*', 'wss://*/*'] }, ['blocking', 'requestBody']);
+/* The second look, just before anything goes on the wire. If the add-on dies while holding a request, the browser lets
+ * that request go; the add-on that replaces it knows nothing about it, so it is cancelled here.
+ * This covers one death. If the replacement is killed too, within moments, a web worker's request still gets out. */
+browser.webRequest.onBeforeSendHeaders.addListener((d) => (d.url.startsWith(HOLD.url + '/hold/') || passed.has(d.requestId) ? {} : { cancel: true }), { urls: ['<all_urls>', 'ws://*/*', 'wss://*/*'] }, ['blocking']);
 browser.webRequest.onHeadersReceived.addListener((d) => { if (d.statusCode >= 300 && d.statusCode < 400) bounced.add(d.requestId); }, { urls: ['<all_urls>'] });
-const forget = (d) => { steps.delete(d.requestId); bounced.delete(d.requestId); };
+const forget = (d) => { passed.delete(d.requestId); steps.delete(d.requestId); bounced.delete(d.requestId); };
 browser.webRequest.onCompleted.addListener(forget, { urls: ['<all_urls>'] });
 browser.webRequest.onErrorOccurred.addListener(forget, { urls: ['<all_urls>'] });
+call('/hold/beat', {}).catch(() => {}); // say hello at once: a restart must be noticed now, not in five seconds
 setInterval(() => { call('/hold/beat', {}).catch(() => {}); }, 5000);

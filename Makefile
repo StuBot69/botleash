@@ -1,5 +1,5 @@
-VERSION  ?= 152.0.4
-RELEASE  ?= beta.30
+VERSION  ?= 156.0.1
+RELEASE  ?= beta.36
 
 # Auto-detect host architecture; map arm64 (macOS) → aarch64
 UNAME_ARCH := $(shell uname -m)

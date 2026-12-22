@@ -121,7 +121,7 @@ Refs like `e1`, `e2` are stable identifiers for page elements:
 npm start
 # Or: ./run.sh
 ```
-Firefox-based with anti-detection. Bypasses Google captcha.
+Firefox-based, with anti-detection built in by the Camoufox project.
 
 ## Testing
 
