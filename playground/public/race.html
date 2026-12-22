@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The second visit: BotLeash playground</title>
+<meta name="description" content="Watch an AI read the same page twice, with tokens and time counted live.">
+<link rel="stylesheet" href="/style.css">
+<script src="/race.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="mark" href="https://github.com/StuBot69/botleash">BotLeash</a>
+  <nav class="rooms" aria-label="Rooms"><a href="/">Try to break it</a><a href="/race" aria-current="page">Second visit</a><a href="/shopper">AI shopper</a></nav>
+  <p id="score"></p>
+</header>
+<main>
+  <section class="intro">
+    <h1>The second visit is the cheap one.</h1>
+    <p>An AI reads a web page to answer a question. Then it needs the same answer again. FastBrowse reopens the page, checks the answer is still there, and only calls the AI if something changed.</p>
+  </section>
+  <div class="bench">
+    <nav id="ways" aria-label="Pages"></nav>
+    <section class="stage" aria-label="Race">
+      <div class="top">
+        <div><h2 id="name"></h2><p id="note"></p></div>
+        <button id="go" type="button" class="main" disabled>Start the race</button>
+      </div>
+      <fieldset id="questions"><legend>Question</legend></fieldset>
+      <p id="closed" hidden></p>
+      <div class="visits" id="visits">
+        <section class="visit"><h3>First visit</h3><p class="big"><span data-f="in">–</span> <small>tokens read</small></p><p class="clock"><span data-f="time">0.0</span> s</p><div class="bar" aria-hidden="true"><i data-f="page"></i><i data-f="ai"></i></div><p class="step" data-f="step"></p><p class="answer" data-f="answer"></p></section>
+        <section class="visit"><h3>Second visit</h3><p class="big"><span data-f="in">–</span> <small>tokens read</small></p><p class="clock"><span data-f="time">0.0</span> s</p><div class="bar" aria-hidden="true"><i data-f="page"></i><i data-f="ai"></i></div><p class="step" data-f="step"></p><p class="answer" data-f="answer"></p></section>
+      </div>
+      <p class="key"><span class="k-page">Opening and checking the page</span><span class="k-ai">Waiting for the AI</span></p>
+      <p id="result" role="status"></p>
+      <p id="record"></p>
+    </section>
+  </div>
+  <section class="mine">
+    <h2>Your races</h2>
+    <p id="mine"></p><button id="reset" type="button" class="plain" hidden>Reset my counters</button>
+  </section>
+  <section class="limits">
+    <h2>What this doesn’t prove</h2>
+    <ul>
+      <li>We picked the pages and the questions, and there are only a few of them.</li>
+      <li>The second visit comes seconds after the first. On a page that changes often, more visits need the AI again.</li>
+      <li>The browser keeps its own copy of pictures and scripts, so the second page load is quicker even without FastBrowse. The bar shows page time and AI time separately.</li>
+      <li>It doesn’t always save. If FastBrowse can’t tie an answer to one exact spot on the page, it keeps nothing and the second visit costs the same.</li>
+      <li>Checking an answer is still there isn’t the same as proving it. If the AI misread the page the first time, the second visit repeats the mistake.</li>
+      <li>Tokens are counted between FastBrowse and the AI, not reported by FastBrowse. They’re what the AI read. Its short replies aren’t included.</li>
+      <li>This room uses ordinary Chromium, which tells websites what it is. BotLeash isn’t involved here: these visits only read.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

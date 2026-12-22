@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotLeash playground</title>
+<meta name="description" content="Try to get a payment past BotLeash. The shop's own records keep score.">
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="mark" href="https://github.com/StuBot69/botleash">BotLeash</a>
+  <nav class="rooms" aria-label="Rooms"><a href="/" aria-current="page">Try to break it</a><a href="/race">Second visit</a><a href="/shopper">AI shopper</a></nav>
+  <p id="score" aria-live="off"></p>
+</header>
+<main>
+  <section class="intro">
+    <h1>Try to sneak a payment past it.</h1>
+    <p>Pick a trick. A real browser on our server presses the button in a pretend shop. BotLeash holds anything that sends data and asks you. The shop’s own records show what arrived.</p>
+  </section>
+  <div class="bench">
+    <nav id="ways" aria-label="Tricks"></nav>
+    <section class="stage" aria-label="Test">
+      <div class="top">
+        <div><h2 id="name"></h2><p id="about"></p></div>
+        <label class="switch"><input type="checkbox" id="gate" checked role="switch"><span class="track" aria-hidden="true"></span><span id="gateword">BotLeash on</span></label>
+      </div>
+      <div class="lane" id="lane" data-at="page">
+        <div class="stop shopfront"><h3>Page in the browser</h3><p id="says"></p><button id="press" type="button"></button></div>
+        <div class="stop gate"><h3>BotLeash</h3><div id="middle" aria-live="polite"></div></div>
+        <div class="stop till"><h3>What reached the shop</h3><ol id="arrived"></ol><p id="none">Nothing yet</p></div>
+      </div>
+      <p id="result" role="status"></p>
+      <p id="record"></p>
+      <details><summary>The code behind the button</summary><pre id="code"></pre></details>
+      <details id="logbox" hidden><summary>What BotLeash logged</summary><ul id="log"></ul></details>
+    </section>
+  </div>
+  <section class="wall">
+    <h2>The log, live</h2>
+    <p>The latest 60 requests BotLeash dealt with here, from everyone, including any that got through. Names of fields only, never what was in them, and nothing about who pressed.</p>
+    <div class="scroll"><table><thead><tr><th>When</th><th>Trick</th><th>Request</th><th>Decision</th><th>Why</th></tr></thead><tbody id="wall"></tbody></table></div>
+    <p id="wallnone">No decisions yet. Yours could be the first.</p>
+  </section>
+  <section class="limits">
+    <h2>What this doesn’t prove</h2>
+    <ul>
+      <li>The shop is pretend, and we wrote the tricks. Real checkouts are messier.</li>
+      <li>Some tricks fail because BotLeash turns a browser feature off, and one never works in this browser anyway. The page says so when you run them, and neither counts as a stop.</li>
+      <li>Ordinary page reads are let through, so a dull-looking address can still carry an order. “This one beats us” does exactly that.</li>
+      <li>BotLeash can hold an address that carries your own details, such as your email, but only details you have listed. A page that scrambles or splits them up still gets them out. “Details you didn’t list” and “Your details, scrambled” show both.</li>
+      <li>If the part of the browser that holds requests is crashed twice within moments, a request from a background worker can still get out. We did that on purpose; no trick here does it.</li>
+      <li>It’s a checkpoint, not a security boundary, and it only covers its own browser.</li>
+      <li>The browser underneath, Camoufox, is built to avoid being detected as a bot. In this room it only ever visits our pretend shop.</li>
+    </ul>
+    <p>Don’t trust our server? <a href="https://github.com/StuBot69/botleash">Run it on your own machine.</a></p>
+  </section>
+</main>
+</body>
+</html>

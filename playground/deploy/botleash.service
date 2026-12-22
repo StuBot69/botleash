@@ -1,0 +1,51 @@
+[Unit]
+Description=BotLeash playground
+After=network-online.target tailscaled.service botleash-firewall.service
+Wants=network-online.target
+# No network limits, no playground.
+Requires=botleash-firewall.service
+
+[Service]
+User=botleash
+WorkingDirectory=/opt/botleash/app
+ExecStart=/usr/bin/node playground/server.mjs
+# Settings, and later the AI keys. Readable by root only.
+EnvironmentFile=/etc/botleash.env
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# Files: its own data folder, and nothing else of anyone's.
+StateDirectory=botleash
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/var/www -/run/tailscale -/etc/nginx -/etc/ssh -/var/log -/run/dbus -/run/user -/srv -/root
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077
+
+# The other sites on this machine come first.
+CPUWeight=30
+IOWeight=30
+MemoryHigh=5G
+MemoryMax=6G
+TasksMax=2000
+OOMPolicy=continue
+
+[Install]
+WantedBy=multi-user.target

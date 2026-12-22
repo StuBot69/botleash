@@ -1,0 +1,21 @@
+#!/usr/sbin/nft -f
+table inet botleash
+delete table inet botleash
+table inet botleash {
+  chain out {
+    type filter hook output priority 0; policy accept;
+    meta skuid != "botleash" accept
+    ct state established,related accept
+    ip daddr 127.0.0.53 meta l4proto { tcp, udp } th dport 53 accept
+    # its own site, browsers and pretend shop. Those last listen on ports the system picks, 32768 and up.
+    oif "lo" ip daddr 127.0.0.1 tcp dport { 8300, 9400-9499, 32768-60999 } accept
+    oif "lo" ip6 daddr ::1 tcp dport { 8300, 9400-9499, 32768-60999 } accept
+    oif "lo" reject
+    oifname "tailscale0" reject
+    ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4 } reject
+    ip6 daddr { ::1, fc00::/7, fe80::/10, ff00::/8 } reject
+    tcp dport { 80, 443 } accept
+    udp dport 443 accept
+    reject
+  }
+}
