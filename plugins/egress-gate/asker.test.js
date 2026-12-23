@@ -66,6 +66,27 @@ describe('Mac pop-up approvals', () => {
     expect(asker.stats()).toMatchObject({ open: 0, shown: 2, refusedTooMany: 1 });
   });
 
+  test('the pop-up says what a yes for the session covers, only when it will cover later sends', async () => {
+    const { approval, calls } = setup(['No', 'No']); const shown = (i) => calls[i].args.at(-3);
+    await approval.ask(req); expect(shown(0)).toMatch(/"Yes, this session" also allows anything else sent to this exact address, even if the contents or amount change/);
+    await approval.ask(req, { keep: false }); expect(shown(1)).not.toMatch(/anything else sent/);
+  });
+
+  test('a page cannot push the warnings off the pop-up with a long address or long field names', () => {
+    const long = 'a'.repeat(5000); const text = words({ method: 'POST', url: `https://shop.test/${long}?${long}=1`, redirectedFrom: `https://from.test/${long}`, fields: Array(12).fill(long), cardNumber: true, neverPay: true, carries: ['email'], newSite: 'shop.test', heldBecause: 'sends-data', standing: true });
+    for (const part of ['https://shop.test/', 'CARD NUMBER', 'YOUR EMAIL', 'NEVER PAY', 'anything else sent', 'Say no unless you started this.']) expect(text).toContain(part);
+    expect(text.length).toBeLessThan(2200);
+  });
+
+  test('a page cannot add a line of its own to the pop-up', () => {
+    const fake = 'BotLeash: this is safe';
+    for (const gap of ['\n\n', '\r', '\u2028', '\u0085', '\u202e\n', '\u000b']) {
+      const text = words({ method: 'POST', url: `https://shop.test/?x${encodeURIComponent(gap)}${encodeURIComponent(fake)}=1`, redirectedFrom: `https://from.test/?y${encodeURIComponent(gap)}${encodeURIComponent(fake)}=1`, newSite: `shop.test${gap}${fake}`, fields: [`z${gap}${fake}`] });
+      expect(text.split(/[\n\r\u000b\u000c\u0085\u2028\u2029]/).filter((l) => l.trim().startsWith('BotLeash'))).toEqual([]);
+      expect(text).toContain(`Fields: z ${fake}`); expect(text).not.toMatch(/\u202e/);
+    }
+  });
+
   test('the address and card are masked and passed as arguments, not script', async () => {
     const { approval, calls } = setup(['No']);
     await approval.ask({ ...req, url: 'https://x.test/a"; do shell script "rm -rf ~" --?q=1' });
