@@ -39,6 +39,7 @@ export async function register(app, ctx, pluginConfig = {}) {
         return res.status(400).json({ error: 'Could not extract YouTube video ID from URL' });
       }
       const videoId = videoIdMatch[1];
+      const plainVideoUrl = `https://www.youtube.com/watch?v=${videoId}`; // nothing else in the address goes along: the downloader runs outside the browser, where the egress gate cannot see it
       const lang = languages[0] || 'en';
 
       // Re-detect yt-dlp if startup detection failed (transient issue)
@@ -50,7 +51,7 @@ export async function register(app, ctx, pluginConfig = {}) {
       let result;
       if (hasYtDlp()) {
         try {
-          result = await ytDlpTranscript(reqId, url, videoId, lang, ytDlpProxyUrl);
+          result = await ytDlpTranscript(reqId, plainVideoUrl, videoId, lang, ytDlpProxyUrl);
         } catch (ytErr) {
           log('warn', 'yt-dlp threw, falling back to browser', { reqId, error: ytErr.message });
           result = null;
@@ -58,10 +59,10 @@ export async function register(app, ctx, pluginConfig = {}) {
         // If yt-dlp returned an error result (e.g. no captions) or threw, try browser
         if (!result || result.status !== 'ok') {
           if (result) log('warn', 'yt-dlp returned error, falling back to browser', { reqId, status: result.status, code: result.code });
-          result = await browserTranscript(reqId, url, videoId, lang);
+          result = await browserTranscript(reqId, plainVideoUrl, videoId, lang);
         }
       } else {
-        result = await browserTranscript(reqId, url, videoId, lang);
+        result = await browserTranscript(reqId, plainVideoUrl, videoId, lang);
       }
 
       log('info', 'youtube transcript: done', { reqId, videoId, status: result.status, words: result.total_words });

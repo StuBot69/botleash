@@ -1,6 +1,8 @@
 import { Camoufox, launchOptions } from 'camoufox-js';
 import { VirtualDisplay } from 'camoufox-js/dist/virtdisplay.js';
-import { firefox } from 'playwright-core';
+import { chromium, firefox } from 'playwright-core';
+import { chromeLaunchOptions, findChrome } from './lib/chrome.js';
+import { watchChrome } from './lib/chrome-watch.js';
 import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -25,6 +27,7 @@ import {
   attachDownloadListener,
   attachNavigationResponseTracker,
   readInlinePdfResponse,
+  fetchPdfInPage,
   clickWithDownloadGuard,
   captureFetchedResource,
   MAX_FETCHED_RESOURCE_BYTES,
@@ -128,13 +131,18 @@ const {
 } = await initMetrics({ enabled: CONFIG.prometheusEnabled });
 
 // --- Structured logging ---
+// Plugins can take private words out of log lines before they are written. A filter that fails loses the line's fields, not the secret.
+const logFilters = [];
 function log(level, msg, fields = {}) {
-  const entry = {
+  let entry = {
     ts: new Date().toISOString(),
     level,
     msg,
     ...fields,
   };
+  for (const filter of logFilters) {
+    try { entry = filter(entry); } catch { entry = { ts: entry.ts, level, msg: 'log line hidden: its filter failed' }; }
+  }
   const line = JSON.stringify(entry);
   if (level === 'error') {
     process.stderr.write(line + '\n');
@@ -1338,7 +1346,8 @@ async function launchBrowserInstance() {
   const hostOS = getHostOS();
   const maxAttempts = proxyPool?.launchRetries ?? 1;
   let lastError = null;
-  const externalCamoufox = getExternalCamoufoxLaunch();
+  const useChrome = CONFIG.browserEngine === 'chrome';
+  const externalCamoufox = useChrome ? null : getExternalCamoufoxLaunch();
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const launchProxy = proxyPool
@@ -1350,7 +1359,7 @@ async function launchBrowserInstance() {
     const useDesktopWindow = CONFIG.interactiveMode === 'desktop';
     let candidateBrowser = null;
     try {
-      if (os.platform() === 'linux' && !useDesktopWindow) {
+      if (os.platform() === 'linux' && !useDesktopWindow && !useChrome) {
         localVirtualDisplay = virtualDisplayRegistry.create();
         vdDisplay = await localVirtualDisplay.get();
         log('info', 'xvfb virtual display started', { display: vdDisplay, attempt });
@@ -1361,7 +1370,7 @@ async function launchBrowserInstance() {
     }
 
     const useVirtualDisplay = !!vdDisplay;
-    log('info', 'launching camoufox', {
+    log('info', `launching ${CONFIG.browserEngine}`, {
       hostOS,
       attempt,
       maxAttempts,
@@ -1383,8 +1392,12 @@ async function launchBrowserInstance() {
       // Plugins may add browser add-ons and preferences here, before camoufox-js
       // bakes them into its launch config.
       const launch = {};
-      await pluginEvents.emitAsync('browser:configuring', { launch });
-      const options = await buildLaunchOptionsWithGeoipFallback({
+      await pluginEvents.emitAsync('browser:configuring', { launch, engine: CONFIG.browserEngine });
+      const options = useChrome ? chromeLaunchOptions({
+        executablePath: findChrome({ configured: CONFIG.chromeExecutablePath, home: CONFIG.homeDir }),
+        headless: !useDesktopWindow,
+        extra: { ...launch, proxy: launch.proxy ?? normalizePlaywrightProxy(launchProxy) },
+      }) : await buildLaunchOptionsWithGeoipFallback({
         ...launch,
         executable_path: externalCamoufox?.executablePath,
         headless: useVirtualDisplay ? false : !useDesktopWindow,
@@ -1401,7 +1414,7 @@ async function launchBrowserInstance() {
         proxyServer: launchProxy?.server || null,
         proxySession: launchProxy?.sessionId || null,
       });
-      options.proxy = normalizePlaywrightProxy(options.proxy);
+      if (!useChrome) options.proxy = normalizePlaywrightProxy(options.proxy);
       // Playwright's launcher defaults handleSIGTERM/SIGINT/SIGHUP to true,
       // registering its own process signal handlers that send Browser.close
       // straight to Firefox over its debug transport the instant a signal
@@ -1413,7 +1426,8 @@ async function launchBrowserInstance() {
       options.handleSIGHUP = false;
       await pluginEvents.emitAsync('browser:launching', { options });
 
-      candidateBrowser = await firefox.launch(options);
+      candidateBrowser = await (useChrome ? chromium : firefox).launch(options);
+      if (useChrome) candidateBrowser.once('disconnected', watchChrome({ log }));
 
       // Browser startup must remain site-agnostic. Google-specific blocking is
       // handled by the Google navigation/snapshot rotation paths below; gating
@@ -1426,7 +1440,8 @@ async function launchBrowserInstance() {
       // Wrap the live Juggler transport exactly once so Playwright 1.62's extra
       // isMobile/screenSize fields are stripped before Camoufox 152 sees them.
       // Only when this succeeds do we advertise/accept viewport features.
-      viewportShimInstalled = installViewportTransportShim(browser, log);
+      // Chrome needs no shim: it understands those fields.
+      viewportShimInstalled = useChrome || installViewportTransportShim(browser, log);
       // Record whether this launch is headed. headless was set above to
       // (useVirtualDisplay ? false : !useDesktopWindow), so the browser is
       // headed exactly when a virtual display (Xvfb/VNC) or a desktop window is
@@ -1438,7 +1453,7 @@ async function launchBrowserInstance() {
       attachBrowserCleanup(browser, localVirtualDisplay);
       pluginEvents.emit('browser:launched', { browser, display: vdDisplay });
 
-      log('info', 'camoufox launched', {
+      log('info', `${CONFIG.browserEngine} launched`, {
         attempt,
         maxAttempts,
         virtualDisplay: useVirtualDisplay,
@@ -1450,7 +1465,7 @@ async function launchBrowserInstance() {
       return browser;
     } catch (err) {
       lastError = err;
-      log('warn', 'camoufox launch attempt failed', {
+      log('warn', `${CONFIG.browserEngine} launch attempt failed`, {
         attempt,
         maxAttempts,
         error: err.message,
@@ -3333,7 +3348,7 @@ async function refreshTabRefs(tabState, options = {}) {
  */
 app.get('/health', (req, res) => {
   if (healthState.isRecovering) {
-    return res.status(503).json({ ok: false, engine: 'camoufox', recovering: true });
+    return res.status(503).json({ ok: false, engine: CONFIG.browserEngine, recovering: true });
   }
   const running = browser !== null && (browser.isConnected?.() ?? false);
   const mem = process.memoryUsage();
@@ -3347,7 +3362,7 @@ app.get('/health', (req, res) => {
     scheduleBrowserWarmRetry();
     return res.status(503).json({
       ok: false,
-      engine: 'camoufox',
+      engine: CONFIG.browserEngine,
       browserRunning: false,
       reason: _lastBrowserStopReason,
       activeTabs: 0,
@@ -3359,7 +3374,7 @@ app.get('/health', (req, res) => {
 
   res.json({ 
     ok: true, 
-    engine: 'camoufox',
+    engine: CONFIG.browserEngine,
     browserConnected: running,
     browserRunning: running,
     activeTabs: getTotalTabCount(),
@@ -6582,28 +6597,21 @@ app.post('/tabs/:tabId/fetch-current-resource', async (req, res) => {
     if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Current tab does not have an HTTP resource' });
 
     // Prefer the bytes the browser already received for the current document
-    // (inline PDF); fall back to a Node-side refetch when unavailable.
+    // (inline PDF). When those are gone, the page itself asks for the file again,
+    // never this program: the egress gate only sees what the browser sends.
     let body = null;
     let mimeType = null;
     let source = 'navigation_response';
-    const inline = await readInlinePdfResponse(tabState, url);
+    const kept = CONFIG.browserEngine === 'chrome' ? null : await readInlinePdfResponse(tabState, url);
+    // Camoufox's PDF viewer may not ask for files itself; then the honest answer is that we don't have it.
+    const inline = kept ?? await fetchPdfInPage(tabState.page, url).catch(() => null);
+    if (!inline) return res.status(502).json({ error: 'The browser could not read this resource again. Refresh the tab and retry.' });
+    if (!kept) source = 'page_fetch';
+    if (inline?.notPdf) return res.status(415).json({ error: 'Current resource is not a PDF' });
     if (inline?.exceedsLimit) {
       return res.status(413).json({ error: `Current resource exceeds ${MAX_FETCHED_RESOURCE_BYTES} byte limit` });
     }
-    if (inline) {
-      ({ body, mimeType } = inline);
-    } else {
-      source = 'refetch';
-      const response = await tabState.page.context().request.get(url);
-      const headers = response.headers();
-      mimeType = String(headers['content-type'] || '').split(';', 1)[0].toLowerCase();
-      if (mimeType !== 'application/pdf') return res.status(415).json({ error: 'Current resource is not a PDF' });
-      const declaredBytes = Number(headers['content-length']);
-      if (Number.isFinite(declaredBytes) && declaredBytes > MAX_FETCHED_RESOURCE_BYTES) {
-        return res.status(413).json({ error: `Current resource exceeds ${MAX_FETCHED_RESOURCE_BYTES} byte limit` });
-      }
-      body = await response.body();
-    }
+    ({ body, mimeType } = inline);
     if (body.length > MAX_FETCHED_RESOURCE_BYTES) {
       return res.status(413).json({ error: `Current resource exceeds ${MAX_FETCHED_RESOURCE_BYTES} byte limit` });
     }
@@ -7922,7 +7930,7 @@ app.get('/', (req, res) => {
     ok: true,
     enabled: true,
     running,
-    engine: 'camoufox',
+    engine: CONFIG.browserEngine,
     browserConnected: running,
     browserRunning: running,
   });
@@ -8802,6 +8810,7 @@ const pluginCtx = {
   sessions,
   config: CONFIG,
   log,
+  addLogFilter: (filter) => { logFilters.push(filter); },
   events: pluginEvents,
   auth: authMiddleware,
   ensureBrowser,

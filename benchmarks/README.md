@@ -36,7 +36,26 @@ Result in daily use: [`results/payments-live.json`](results/payments-live.json).
 NODE_OPTIONS=--experimental-vm-modules npx jest plugins/egress-gate
 ```
 
-209 of 209 passed (15 suites). They need the Camoufox browser; set `CAMOUFOX_EXECUTABLE` if it isn't found.
+250 of 250 passed (11 suites, 22 Dec 2026). They need the Camoufox browser; set `CAMOUFOX_EXECUTABLE` if it isn't found.
+
+## Private details and site rules
+
+```bash
+node probes/measure_ordinary_pages.mjs 9495 2
+```
+
+10 real websites, opened twice each, with both features off and on, turn about, using made-up details (22 Dec 2026, one run):
+
+| | Off | On |
+|---|---|---|
+| Median page open, first and second pass | 1.68 s, 0.77 s | 1.13 s, 0.59 s |
+| Questions about details | n/a | 0 |
+| Questions about a new site | n/a | 10, one per site, none on the second pass |
+| Questions about sending data | 25 | 28 |
+
+"On" being faster is the websites varying, not a real gain. The new-site questions were answered at once by the script; a person takes longer.
+
+In a pretend site, 17 kinds of plain read carrying a made-up email or phone number were all held, and none arrived (`plugins/egress-gate/live-rules.test.js`).
 
 ## Page-open time
 

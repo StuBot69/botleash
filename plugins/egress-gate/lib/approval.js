@@ -56,6 +56,8 @@ export function createApprovalSurface({
   log = () => {},
   // Called with each new pending request; may return a function that closes its question.
   onPending = null,
+  // Takes the person's own details out of anything shown or logged (./details.js).
+  hide = (v) => v,
 } = {}) {
   /**
    * The log hook is not allowed to have an opinion. A logger that throws would
@@ -125,15 +127,19 @@ export function createApprovalSurface({
       userId: request.userId ?? null,
       tabId: request.tabId ?? null,
       method: normalizeMethod(request.method),
-      url: request.url,
+      url: hide(request.url), // what is shown; the grant below keeps the real one
       resourceType: request.resourceType ?? null,
       isNavigation: Boolean(request.isNavigation),
       fingerprint: request.fingerprint ?? fingerprintBody(request.postData),
       deadline: createdAt + waitMs,
       // So a person can tell what they are saying yes to. Names, never values.
-      fields: request.fields ?? [],
+      fields: hide(request.fields ?? []),
       heldBecause: request.heldBecause ?? null,
-      redirectedFrom: request.redirectedFrom ?? null,
+      redirectedFrom: hide(request.redirectedFrom ?? null),
+      // Which kinds of the person's own details it carries, whether the site is new, and whether it is on the never-pay list.
+      carries: request.carries ?? [],
+      newSite: request.newSite ? hide(`http://${request.newSite}/`).replace(/^http:\/\/|\/$/g, '') : null, // a site's name can carry a detail too
+      neverPay: request.neverPay === true,
       cardNumber: Boolean(request.card),
       adviser: request.adviser ?? null,
     };
@@ -174,7 +180,7 @@ export function createApprovalSurface({
     }
 
     if (!outcome.allowed) {
-      return { allowed: false, reason: outcome.reason };
+      return { allowed: false, reason: outcome.reason, ...(outcome.byPerson && { byPerson: true }) };
     }
 
     // An approval can be recorded as a session grant, so the human is asked
@@ -182,7 +188,7 @@ export function createApprovalSurface({
     const scope = SCOPES.includes(outcome.scope) ? outcome.scope : 'once';
     const grant = {
       method: record.method,
-      url: record.url,
+      url: request.url,
       scope,
       // A session grant deliberately drops the body: "this endpoint, this
       // session" is a bigger hole than "this exact payload, once", so the
@@ -218,7 +224,7 @@ export function createApprovalSurface({
     entry.settle(
       approved === true
         ? { allowed: true, scope }
-        : { allowed: false, reason: reason || REASONS.APPROVAL_DENIED },
+        : { allowed: false, reason: reason || REASONS.APPROVAL_DENIED, byPerson: !reason },
     );
     return true;
   }

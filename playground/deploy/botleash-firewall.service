@@ -1,0 +1,11 @@
+[Unit]
+Description=Network limits for the botleash account
+After=nftables.service
+Before=botleash.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/botleash.nft
+ExecStop=/usr/sbin/nft delete table inet botleash
+[Install]
+WantedBy=multi-user.target

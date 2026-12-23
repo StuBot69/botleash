@@ -48,11 +48,10 @@ describe('GET passes silently', () => {
     expect(audit.size()).toBe(0);
   });
 
-  test('a GET with a body is still a GET, and still silent', async () => {
-    const { gate, audit } = harness();
-    const route = await run(gate, fakeRequest({ method: 'GET', url: 'http://x.test/x', postData: 'a=1' }));
-    expect(route.resolutions).toEqual(['continue']);
-    expect(audit.size()).toBe(0);
+  test('a read with a body is a send: with nobody to ask it is refused and written down', async () => {
+    const { gate, audit } = harness({ mode: 'passive' });
+    for (const method of ['GET', 'OPTIONS']) expect((await run(gate, fakeRequest({ method, url: 'http://x.test/x', postData: 'a=1' }))).resolutions).toEqual(['abort']);
+    expect(audit.list().map((e) => e.decision)).toEqual(['refused', 'refused']);
   });
 });
 

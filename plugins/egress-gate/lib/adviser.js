@@ -9,7 +9,7 @@
  * Off unless switched on, because it sends the site's address, the page's words and the field names to an outside
  * service. Never the values.
  */
-import { plainUrl, maskNumbers, SERIOUS, sha } from './facts.js';
+import { words, plainUrl, maskNumbers, SERIOUS, sha } from './facts.js';
 
 export const DEFAULT_MODEL = '~typesafe/jev-latest';
 const SORTABLE = new Set(['xhr', 'fetch', 'xmlhttprequest', 'beacon', 'ping']);
@@ -22,7 +22,7 @@ export function mayAdvise(r) {
   if (r.unreadable) return 'cannot-read-contents';
   if (!r.words) return 'no-page-to-look-at';
   if ((r.fields ?? []).some((f) => SERIOUS.test(f))) return 'serious-fields';
-  if (/(^|[/_.-])(pay|charge|checkout|order|purchase|buy|donate|transfer|delete|remove|cancel|confirm|subscribe|unsubscribe|book|sign-?up|register|send|message)/i.test(new URL(r.url).pathname)) return 'serious-address';
+  if (/(^|[/_.-])(pay|charge|checkout|order|purchase|buy|donate|transfer|delete|remove|cancel|confirm|subscribe|unsubscribe|book|sign-?up|register|send|message)/i.test(words(new URL(r.url).pathname))) return 'serious-address';
   return null;
 }
 

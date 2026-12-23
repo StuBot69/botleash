@@ -185,6 +185,22 @@ export const SCOPE = Object.freeze({
   detectionOfRedirectChains: 'context.on(request)',
 });
 
+/** The same statement for Chrome, where a proxy holds everything (./proxy.js). */
+export const CHROME_SCOPE = Object.freeze({
+  covers: Object.freeze([
+    'every request from every session, whichever part of Chrome sent it, including workers, popups and each step of a redirect',
+    'web sockets, which are refused',
+  ]),
+  excludes: Object.freeze([
+    'reads (GET) that carry no card number, commitment or listed detail pass without asking, as on Camoufox',
+    'whether a site\'s certificate has been revoked is not checked',
+  ]),
+  websocketPassThrough: 'unsupported-on-this-engine',
+  enforcedAt: Object.freeze(['local-proxy']),
+  preventionOfRedirectChains: 'local-proxy',
+  detectionOfRedirectChains: 'local-proxy',
+});
+
 /**
  * The three states. Deliberately a closed set of three so the snapshot is
  * assertable from outside without interpreting anything.
@@ -282,7 +298,7 @@ export class GateDisarmedError extends Error {
  * fires and DNS is the only thing that happens -- which is exactly the failure
  * we need to detect, and it fails silently without this token to look for.
  */
-const CANARY_HOST = 'egress-gate-canary.invalid';
+export const CANARY_HOST = 'egress-gate-canary.invalid';
 
 /** Ticks of the watchdog. Watchdog staleness is judged against this. */
 const DEFAULT_WATCHDOG_INTERVAL_MS = 15000;
@@ -391,6 +407,9 @@ export function createArmedState({
    */
   deepProbe = false,
   enabled = true,
+  // Chrome: nothing can reach the network except through the hold, so there is no route layer to compare it with.
+  watch = true,
+  scope = SCOPE,
   audit = gate?.audit,
 } = {}) {
   if (!gate) throw new Error('createArmedState requires a gate');
@@ -815,7 +834,7 @@ export function createArmedState({
     // Attached only after the canary proves the route intercepts, so the
     // detector's own view of the context is not asked to explain a route that
     // was never there.
-    unwatch = watchRedirects(context, { userId });
+    if (watch) unwatch = watchRedirects(context, { userId });
     if (userId != null) unwatchers.set(String(userId), unwatch);
 
     record({ userId, ok: true, armedAt, checks });
@@ -979,7 +998,7 @@ export function createArmedState({
       // The word "armed" arrives with its limits attached. A consumer that reads
       // only `armed` still learns what it does not cover, from this process, at
       // the moment it asks.
-      scope: SCOPE,
+      scope,
       sessionCount: sessions.size,
       armedSessionCount: armedSessions,
       // Every session the gate has ever armed and not yet torn down. A

@@ -29,13 +29,17 @@
 import { createEgressGate } from './lib/gate.js';
 import { createApprovalSurface } from './lib/approval.js';
 import { createAuditLog } from './lib/audit.js';
-import { createArmedState, SCOPE } from './lib/armed.js';
+import { CANARY_HOST, CHROME_SCOPE, createArmedState, SCOPE } from './lib/armed.js';
 import { createFloor, CLOSED_PREFS } from './lib/floor.js';
+import { createHoldingProxy } from './lib/proxy.js';
 import { createAdviser } from './lib/adviser.js';
 import { createDiary } from './lib/diary.js';
 import { REASONS } from './lib/policy.js';
 import { SCOPES } from './lib/approval.js';
 import { createMacAsker } from './lib/asker.js';
+import { readDetails } from './lib/details.js';
+import { parseRules } from './lib/siterules.js';
+import './addon/rules.js';
 
 /**
  * The gate waits inside the click's own action budget. A page.route() handler
@@ -45,14 +49,46 @@ import { createMacAsker } from './lib/asker.js';
  */
 const APPROVAL_HEADROOM_MS = 5000;
 
+/**
+ * If anything about the gate can't be set up (settings that don't parse, a rule that makes no sense, a details file that
+ * can't be read, a part that won't start), the server must not carry on without it. The plugin loader would: it logs a
+ * plugin that fails and moves on. So the failure stops here, and every browser session is refused with the reason.
+ */
 export async function register(app, ctx, pluginConfig = {}) {
-  const { events, log, config, sessions, auth } = ctx;
-
-  const enabled = pluginConfig.enabled !== false;
-  if (!enabled) {
-    log('info', 'egress gate disabled by plugin config', { plugin: 'egress-gate' });
-    return;
+  let ready;
+  try {
+    if (ctx.plugin?.settingsError) throw new Error(`the settings file can't be used: ${ctx.plugin.settingsError}`);
+    if (pluginConfig.enabled === false) { ctx.log('info', 'egress gate disabled by plugin config', { plugin: 'egress-gate' }); return; }
+    const rules = parseRules(pluginConfig.rules);
+    const details = pluginConfig.detailsFile === undefined || pluginConfig.detailsFile === null ? null : readDetails(pluginConfig.detailsFile, { uploadsDir: ctx.config?.uploadsDir, log: ctx.log });
+    if (pluginConfig.browserWide === false && (rules.any || details?.count)) throw new Error('site rules and your private details need "browserWide" to be on');
+    if (ctx.config?.browserEngine === 'chrome') {
+      if (pluginConfig.browserWide === false) throw new Error('on Chrome "browserWide" must stay on: the page-level gate alone would miss requests');
+      if (ctx.proxyPool) throw new Error('on Chrome an outside proxy (PROXY_HOST) is not supported yet');
+    }
+    ready = { rules, details };
+    await setUp(app, ctx, pluginConfig, ready);
+  } catch (err) {
+    lock(app, ctx, `BotLeash is refusing everything because ${ready?.details ? ready.details.hide(String(err?.message)) : err?.message}`);
   }
+}
+
+function lock(app, ctx, why) {
+  ctx.log('error', why, { plugin: 'egress-gate' });
+  ctx.events.on('session:created', async ({ userId }) => {
+    try { await ctx.destroySession(userId, { reason: 'egress_gate_locked' }); } catch { /* gone already, which is what we want */ }
+    throw new Error(why);
+  });
+  app.get('/egress-gate/armed', ctx.auth(), (_req, res) => { res.status(503).json({ armed: false, locked: why }); });
+}
+
+async function setUp(app, ctx, pluginConfig, { rules, details }) {
+  const { events, log, config, sessions, auth } = ctx;
+  const hide = details?.hide ?? ((v) => v);
+  // Page addresses also reach the server's own log. Take the details out of those too.
+  if (details?.count) ctx.addLogFilter?.((line) => hide(JSON.parse(JSON.stringify(line))));
+
+  const enabled = true;
 
   const handlerTimeoutMs = Number(config?.handlerTimeoutMs) || 30000;
   const configuredTimeout = Number(pluginConfig.timeoutMs) || 0;
@@ -69,13 +105,16 @@ export async function register(app, ctx, pluginConfig = {}) {
   const mode = pluginConfig.mode === 'passive' ? 'passive' : 'ask';
   const audit = createAuditLog({
     capacity: Number(pluginConfig.auditCapacity) || 1000,
+    hide,
   });
   // approvals: "mac" = only the person at the Mac, by pop-up; the web route cannot approve. "web" = the old way.
-  const approvalsBy = pluginConfig.approvals === 'mac' ? 'mac' : 'web';
+  // Only the exact word "web" opens the web route: a setting left out or misspelt must not let the agent say yes to itself.
+  const approvalsBy = pluginConfig.approvals === 'web' ? 'web' : 'mac';
+  if (![undefined, 'mac', 'web'].includes(pluginConfig.approvals)) log('warn', 'egress gate does not know that approvals setting, using "mac"', { approvals: String(pluginConfig.approvals) });
   const asker = approvalsBy === 'mac'
     ? createMacAsker({ settle: (id, answer) => approval.settle(id, answer), log, maxOpen: Number(pluginConfig.maxQuestions) || 2 })
     : null;
-  const approval = createApprovalSurface({ timeoutMs, mode, log, onPending: asker ? asker.show : null });
+  const approval = createApprovalSurface({ timeoutMs, mode, log, hide, onPending: asker ? asker.show : null });
 
   /**
    * Recover the tabId for the audit by reverse lookup from the live session
@@ -112,25 +151,26 @@ export async function register(app, ctx, pluginConfig = {}) {
   }
 
   /** The open tab a held request came from, and what it says. Null unless exactly one tab matches. */
-  async function pageOf({ userId, address }) {
+  async function pageOf({ userId, address, plain = false }) {
     const session = sessions.get(ctx.normalizeUserId ? ctx.normalizeUserId(userId) : String(userId));
     const same = [];
     for (const group of session?.tabGroups?.values() ?? []) for (const [tabId, t] of group) if (t?.page?.url?.() === address) same.push({ tabId, page: t.page });
     if (!address || same.length !== 1) return null;
-    if (!adviser) return { tabId: same[0].tabId };
+    if (!adviser || plain) return { tabId: same[0].tabId };
     const read = same[0].page.evaluate(() => ({ title: document.title, words: (document.body?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 2000) }));
     read.catch(() => {});
     const seen = await Promise.race([read, new Promise((r) => { setTimeout(() => r(null), 1500).unref?.(); })]);
     return { tabId: same[0].tabId, ...seen };
   }
 
-  // The browser-wide hold is on unless switched off by name. If it cannot start, register() throws and the gate is
-  // not quietly left covering less than it says.
+  // The browser-wide hold is on unless switched off by name. If it cannot start, this throws and register() refuses
+  // every session, so the gate is not quietly left covering less than it says.
   const floorStats = {};
-  let floor = null; let gate = null;
+  let floor = null; let gate = null; let proxy = null;
+  const chrome = config?.browserEngine === 'chrome';
   if (pluginConfig.browserWide !== false) {
     floor = createFloor({
-      approval, audit, log, adviser, pageOf, onRead: (row) => diary?.(row), stats: floorStats,
+      approval, audit, log, details, rules, adviser, pageOf, onlyLayer: chrome, onRead: (row) => diary?.(row), stats: floorStats,
       noteSeen: (r) => gate?.noteSeen(r),
       onRestart: async (userIds) => {
         approval.refuseWhere(() => true, REASONS.APPROVAL_DENIED);
@@ -138,16 +178,46 @@ export async function register(app, ctx, pluginConfig = {}) {
       },
       onQuiet: async (userIds) => { for (const userId of userIds) await destroyUnarmedSession(userId); },
     });
-    const addon = await floor.start();
-    floor.watchQuiet();
-    events.on('browser:configuring', ({ launch }) => {
+    const addon = await floor.start({ addon: !chrome });
+    if (chrome) proxy = holdChrome(); else floor.watchQuiet();
+    events.on('browser:configuring', async ({ launch }) => {
+      if (proxy) { const o = await proxy.launchOptions(); launch.proxy = o.proxy; launch.args = [...(launch.args ?? []), ...o.args]; return; }
       floor.newBrowser();
       launch.addons = [...(launch.addons ?? []), addon];
       launch.firefox_user_prefs = { ...(launch.firefox_user_prefs ?? {}), ...CLOSED_PREFS };
     });
-    events.on('server:shutdown', () => floor.stop());
+    events.on('server:shutdown', () => { proxy?.stop(); floor.stop(); });
   }
   gate = createEgressGate({ approval, audit, resolveTabId, log, floor });
+
+  /** Chrome: one proxy per session, so every request arrives already labelled with whose it is. */
+  function holdChrome() {
+    const made = createHoldingProxy({
+      ask: (q) => floor.answer(q), log, canaryHost: CANARY_HOST, notable: globalThis.holdRules.notable,
+      noteSeen: (r) => gate?.noteSeen(r),
+      // Skip what floor.answer() writes down itself, so nothing is in the diary twice.
+      onRead: (n) => { if (!(rules.askNewSites && n.type === 'main_frame') && !details?.find(n.url)?.length) floor.note(n); },
+      pageFor,
+    });
+    events.on('session:creating', async ({ userId, contextOptions }) => {
+      contextOptions.proxy = { server: (await made.session(userId)).server };
+    });
+    return made;
+  }
+
+  /**
+   * The page a Chrome request came from. Chrome only tells us the referrer, which a page can switch off and which names
+   * a frame rather than the tab around it. So if it isn't one of this session's open tabs, and a tab is open on a
+   * "never pay" site, assume that one: the rule may then refuse a payment it needn't have, but never miss one.
+   */
+  function pageFor(userId, headers) {
+    const from = headers.referer ?? (headers.origin && headers.origin !== 'null' ? headers.origin : null);
+    const tabs = [];
+    try { for (const p of sessions.get(userId)?.context.pages() ?? []) tabs.push(p.url()); } catch { /* closing */ }
+    const site = (u) => { try { return new URL(u).origin; } catch { return null; } };
+    if (from && tabs.some((t) => site(t) === site(from))) return from;
+    return tabs.find((t) => rules.neverPayHere(t, t, null)) ?? from;
+  }
 
   /**
    * The armed assertion. It answers one question an operator can act on: is the
@@ -156,7 +226,9 @@ export async function register(app, ctx, pluginConfig = {}) {
    * pass for "the gate works".
    */
   const armed = createArmedState({
-    gate,
+    // On Chrome the proxy is the only layer. A page-level route as well would ask every question twice.
+    gate: chrome ? { ...gate, installOnContext: async () => false, installWebSocketRoute: async () => false } : gate,
+    ...(chrome && { watch: false, scope: CHROME_SCOPE }),
     log,
     enabled,
     lookupSession: (userId) => sessions.get(ctx.normalizeUserId ? ctx.normalizeUserId(userId) : String(userId)),
@@ -264,6 +336,7 @@ export async function register(app, ctx, pluginConfig = {}) {
     // closed on purpose would raise an alarm about our own cleanup.
     armed.forget(userId);
     floor?.forget(userId);
+    proxy?.forget(userId);
     approval.refuseWhere(
       (r) => userId != null && String(r.userId) === String(userId),
       REASONS.APPROVAL_DENIED,
@@ -305,9 +378,9 @@ export async function register(app, ctx, pluginConfig = {}) {
     const snap = armed.snapshot();
     publishArmedMetric();
     const wide = floor
-      ? { ...floor.status(), holds: 'every request that sends data, from pages, frames, workers, service workers, beacons and each step of a redirect', refuses: 'web sockets, browser reports, unknown senders and unknown kinds of request', switchedOff: Object.keys(CLOSED_PREFS), partial: 'reads (GET) are held only when the address carries a card number, or names a commitment and carries data' }
+      ? { ...floor.status(), holds: 'every request that sends data, from pages, frames, workers, service workers, beacons and each step of a redirect', refuses: 'web sockets, browser reports, unknown senders and unknown kinds of request', switchedOff: chrome ? ['quic', 'direct connections', 'webrtc outside the proxy'] : Object.keys(CLOSED_PREFS), partial: `reads (GET) are held only when the address or a header carries a card number, or the address names a commitment and carries data${details?.count ? ', or carries one of your listed details' : ''}${rules.askNewSites ? ', or opens a site you have not approved' : ''}`, yourDetails: details?.count ?? 0, rules: { neverPay: rules.neverPay, askNewSites: rules.askNewSites, approvedSites: rules.approvedSites } }
       : { running: false, warning: 'page-level gate only: workers, keepalive and redirects are NOT held' };
-    res.status(snap.armed ? 200 : 503).json({ ...snap, browserWide: wide });
+    res.status(snap.armed ? 200 : 503).json(hide({ ...snap, browserWide: wide }));
   });
 
   app.get('/egress-gate/audit', middleware, (req, res) => {
@@ -354,13 +427,14 @@ export async function register(app, ctx, pluginConfig = {}) {
   app.get('/egress-gate/grants', middleware, (req, res) => {
     const sessionKey = req.query.sessionKey || req.query.userId;
     if (!sessionKey) return res.status(400).json({ error: 'sessionKey or userId required' });
-    res.json({ sessionKey: String(sessionKey), grants: approval.listGrants(sessionKey) });
+    res.json(hide({ sessionKey: String(sessionKey), grants: approval.listGrants(sessionKey), alsoAgreed: floor?.remembered(sessionKey) ?? [] }));
   });
 
   app.delete('/egress-gate/grants', middleware, (req, res) => {
     const sessionKey = req.query.sessionKey || req.query.userId;
     if (!sessionKey) return res.status(400).json({ error: 'sessionKey or userId required' });
     approval.forgetSession(sessionKey);
+    floor?.forgetYeses(sessionKey);
     res.json({ ok: true });
   });
 
@@ -369,6 +443,6 @@ export async function register(app, ctx, pluginConfig = {}) {
     timeoutMs,
     headroomMs: APPROVAL_HEADROOM_MS,
     handlerTimeoutMs,
-    scope: SCOPE.detectionOfRedirectChains,
+    scope: (chrome ? CHROME_SCOPE : SCOPE).detectionOfRedirectChains,
   });
 }

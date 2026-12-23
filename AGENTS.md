@@ -123,6 +123,9 @@ npm start
 ```
 Firefox-based, with anti-detection built in by the Camoufox project.
 
+### Google Chrome (early)
+Set `"browser": {"engine": "chrome"}` in `camofox.config.json`, or `CAMOFOX_BROWSER_ENGINE=chrome`. Uses the installed Chrome with a throwaway profile (`CAMOFOX_CHROME_EXECUTABLE` or `browser.executablePath` to say where). The egress gate holds it with a per-session local proxy (`plugins/egress-gate/lib/proxy.js`), not the add-on, and installs no page-level route: a second layer would ask everything twice. Requests must stay inside the browser: Playwright's `context.request` can't use that proxy.
+
 ## Testing
 
 ```bash
@@ -148,6 +151,8 @@ docker run -p 9377:9377 camofox-browser
 - `lib/config.js` - All `process.env` reads centralized here
 - `plugins/youtube/youtube.js` - YouTube transcript extraction via yt-dlp (`child_process` isolated here)
 - `lib/launcher.js` - Subprocess spawning (`child_process` isolated here)
+- `lib/chrome.js` - Finds the installed Chrome and builds its launch options
+- `lib/chrome-watch.js` - Ends Chrome and removes its profile if the server is killed (`child_process` isolated here)
 - `lib/cookies.js` - Cookie file I/O
 - `lib/metrics.js` - Prometheus metrics (lazy-loaded, off by default -- set `PROMETHEUS_ENABLED=1`)
 - `lib/request-utils.js` - HTTP request classification helpers (`actionFromReq`, `classifyError`)
@@ -496,7 +501,7 @@ Four plugins ship by default:
 - **youtube** -- YouTube transcript extraction (enabled by default)
 - **persistence** -- Per-user session state persistence to `~/.camofox/profiles/` (enabled by default)
 - **vnc** -- Interactive browser login via noVNC (disabled by default, requires `ENABLE_VNC=1`)
-- **egress-gate** -- Deterministic egress gate: mutating requests (POST/PUT/PATCH/DELETE and unknown verbs) require a human approval, enforced via `context.route()` at `session:created` (enabled by default; policy in `plugins/egress-gate/lib/`)
+- **egress-gate** -- Deterministic egress gate: mutating requests (POST/PUT/PATCH/DELETE and unknown verbs) require a human approval, enforced via `context.route()` at `session:created` (enabled by default; policy in `plugins/egress-gate/lib/`). Optional, off by default: `detailsFile` (hold addresses carrying the user's own details) and `rules` (`neverPay`, `askNewSites`, `approvedSites`); if either can't be read the gate locks. Never log or return a listed detail)
 
 The `youtube` plugin ships as a default plugin -- it's listed in `camofox.config.json` and included in the base Docker image with its deps pre-installed. The base image runs `scripts/install-plugin-deps.sh` which reads the config and installs `apt.txt` packages + `post-install.sh` hooks for listed plugins.
 

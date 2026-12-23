@@ -4,7 +4,7 @@
  * The owner's ruling, verbatim in substance: ASK a human for anything outside a
  * known-safe set. BLOCK everything else.
  *
- *   - GET / HEAD / OPTIONS      -> allow, silently. Navigation and asset loads
+ *   - GET / HEAD / OPTIONS with no contents -> allow, silently. Navigation and asset loads
  *                                  are not irreversible and gating them makes
  *                                  the tool unusable.
  *   - POST / PUT / PATCH / DELETE, and every other method -> the irreversible
@@ -57,6 +57,7 @@ export const REASONS = Object.freeze({
   APPROVAL_DENIED: 'denied-by-human',
   APPROVAL_ERRORED: 'approval-path-errored',
   ADVISER_BACKGROUND: 'adviser-sorted-as-background',
+  JUST_SAID_NO: 'you-said-no-moments-ago',
   UNAVAILABLE_DISABLED: 'gate-unavailable-gate-disabled',
 });
 
@@ -66,6 +67,15 @@ export function normalizeMethod(method) {
 
 export function isSafeMethod(method) {
   return SAFE_METHOD_SET.has(normalizeMethod(method));
+}
+
+/**
+ * A read asks for something; it does not carry anything. Browsers let a page put contents on an OPTIONS request, which
+ * sent whatever it liked without a question (found by outside review, 22 Dec 2026). So contents make it a send,
+ * whatever the method says. hasBody is the browser-wide layer's own answer; the page layer goes by the fingerprint.
+ */
+export function carriesBody(described) {
+  return described?.hasBody ?? (described?.fingerprint?.bytes ?? 0) > 0;
 }
 
 /** Anything outside the known-safe set. Includes unknown/custom verbs. */
@@ -199,7 +209,7 @@ export function decide(described, { grants = [] } = {}) {
   if (!isNetworkUrl(described.url)) {
     return { action: 'allow', reason: REASONS.NOT_NETWORK };
   }
-  if (isSafeMethod(described.method)) {
+  if (isSafeMethod(described.method) && !carriesBody(described)) {
     return { action: 'allow', reason: REASONS.SAFE_METHOD };
   }
   for (const grant of grants) {

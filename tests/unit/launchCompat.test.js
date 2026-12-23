@@ -78,7 +78,7 @@ describe('launch compatibility source contract', () => {
     );
 
     expect(launch).toContain("const useDesktopWindow = CONFIG.interactiveMode === 'desktop'");
-    expect(launch).toContain("if (os.platform() === 'linux' && !useDesktopWindow)");
+    expect(launch).toContain("if (os.platform() === 'linux' && !useDesktopWindow && !useChrome)");
     expect(launch).toContain('headless: useVirtualDisplay ? false : !useDesktopWindow');
   });
 

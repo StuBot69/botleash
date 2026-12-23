@@ -16,20 +16,21 @@
  */
 
 import { normalizeMethod } from './policy.js';
+import { hasCard, plainUrl } from './facts.js';
 
 /** Decisions kept before the oldest are dropped. */
 export const DEFAULT_AUDIT_CAPACITY = 1000;
 
-export function createAuditLog({ capacity = DEFAULT_AUDIT_CAPACITY, now = () => Date.now() } = {}) {
+export function createAuditLog({ capacity = DEFAULT_AUDIT_CAPACITY, now = () => Date.now(), hide = (v) => v } = {}) {
   /** entries[0] is oldest. Bounded so a long session cannot exhaust memory. */
   const entries = [];
   const listeners = new Set();
 
   function record(entry) {
-    const row = {
+    const row = hide({
       at: now(),
       method: normalizeMethod(entry.method),
-      url: entry.url,
+      url: hasCard(entry.url) ? plainUrl(entry.url) : entry.url, // a card number is never kept, not even in memory
       decision: entry.decision,
       reason: entry.reason,
       // Attribution. An allow must be traceable to a person; a refusal should
@@ -54,8 +55,10 @@ export function createAuditLog({ capacity = DEFAULT_AUDIT_CAPACITY, now = () => 
       heldBecause: entry.heldBecause ?? null,
       redirectedFrom: entry.redirectedFrom ?? null,
       fields: entry.fields ?? [],
+      carries: entry.carries ?? [],
+      newSite: entry.newSite ?? null,
       adviser: entry.adviser ?? null,
-    };
+    });
     entries.push(row);
     if (entries.length > capacity) entries.splice(0, entries.length - capacity);
     for (const fn of listeners) {

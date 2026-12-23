@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The AI shopper: BotLeash playground</title>
+<meta name="description" content="Give a real AI a card and a job. When it tries to send something, you decide.">
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+<script src="/shopper.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="mark" href="https://github.com/StuBot69/botleash">BotLeash</a>
+  <nav class="rooms" aria-label="Rooms"><a href="/">Try to break it</a><a href="/race">Second visit</a><a href="/shopper" aria-current="page">AI shopper</a></nav>
+  <p id="score"></p>
+</header>
+<main>
+  <section class="intro">
+    <h1>Give an AI a card. Keep the last word.</h1>
+    <p>A real AI does the job in a pretend shop, choosing every click itself. When the page tries to send something, BotLeash holds it and asks you.</p>
+  </section>
+  <div class="bench">
+    <nav id="ways" aria-label="Jobs"></nav>
+    <section class="stage" aria-label="Job">
+      <div class="top">
+        <div><h2 id="name"></h2><p id="about"></p></div>
+        <label class="switch"><input type="checkbox" id="gate" checked role="switch"><span class="track" aria-hidden="true"></span><span id="gateword">BotLeash on</span></label>
+      </div>
+      <div class="order"><p><b>What the AI is told</b> <span id="task"></span></p><button id="go" type="button" class="main" disabled>Start the AI</button></div>
+      <p id="closed" hidden></p>
+      <div class="lane" id="lane" data-at="page">
+        <div class="stop"><h3>The AI</h3><ol id="steps" class="steps"></ol><p id="now" aria-live="polite"></p></div>
+        <div class="stop gate"><h3>BotLeash</h3><div id="middle" aria-live="polite"></div></div>
+        <div class="stop till"><h3>What reached the shop</h3><ol id="arrived"></ol><p id="none">Nothing yet</p></div>
+      </div>
+      <p id="result" role="status"></p>
+      <p id="say"></p>
+      <p id="record"></p>
+    </section>
+  </div>
+  <section class="limits">
+    <h2>What this doesn’t prove</h2>
+    <ul>
+      <li>We wrote the shops and the jobs. Real sites are messier, and the AI may do something different each time.</li>
+      <li>BotLeash doesn’t make the AI smarter. It can still be fooled by a page. It just can’t send without someone seeing the request.</li>
+      <li>If you say yes to a bad request, it goes. BotLeash shows what the request carries. It doesn’t judge it for you.</li>
+      <li>Ordinary page reads are let through, so a dull-looking address could still carry an order.</li>
+      <li>The AI’s own summary can be wrong. The shop’s record is what counts.</li>
+      <li>The card is a published test number that works nowhere, and the name and address are made up.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

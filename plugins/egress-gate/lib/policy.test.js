@@ -49,6 +49,16 @@ describe('the known-safe set', () => {
   });
 });
 
+describe('a read that carries contents is a send', () => {
+  test('contents make any method ask; the same method with none does not', () => {
+    for (const m of ['GET', 'HEAD', 'OPTIONS']) {
+      expect(decide(described({ method: m, postData: 'secret=1' }))).toEqual({ action: 'ask', reason: REASONS.UNAPPROVED });
+      expect(decide(described({ method: m })).action).toBe('allow');
+      expect(decide({ ...described({ method: m }), hasBody: true }).action).toBe('ask'); // seen by the browser-wide layer, which may not know its size
+    }
+  });
+});
+
 describe('the irreversible class', () => {
   test('every irreversible method asks rather than allowing', () => {
     for (const m of ['POST', 'PUT', 'PATCH', 'DELETE', 'TRACE', 'FROBNICATE']) {

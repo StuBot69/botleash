@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import '../addon/rules.js';
 
-export const { hasCard, guardedRead } = globalThis.holdRules;
+export const { plain, words, hasCard, guardedRead, cardInHeaders } = globalThis.holdRules;
 
 /** Field names that mean money, identity or agreement. These always go to a person, whatever the adviser thinks. */
 export const SERIOUS = /card|cvv|cvc|iban|sort.?code|account|bank|pay|token|price|amount|total|terms|accept|agree|consent|trial|plan|order|basket|cart|book|seat|fee|purchase|buy|donat|subscri|password|passwd|otp|email|phone|address|message|comment|delete|remove|cancel|confirm/i;
@@ -18,7 +18,10 @@ export function plainUrl(url) {
   try {
     const u = new URL(url);
     const names = [...new Set([...u.searchParams.keys()])];
-    return maskNumbers(u.origin + u.pathname) + (names.length ? `?${names.map((n) => maskNumbers(n)).join('&')}` : '');
+    // A card can be written with dots, or in code, where maskNumbers would not know it.
+    const site = hasCard(u.hostname) ? `${u.protocol}//[number hidden]` : u.origin;
+    const parts = u.pathname.split('/').map((p) => (hasCard(p) ? '[number hidden]' : p)).join('/');
+    return maskNumbers(site + (hasCard(parts) ? '/[number hidden]' : parts)) + (names.length ? `?${names.map((n) => (hasCard(n) ? '[number hidden]' : maskNumbers(n))).join('&')}` : '');
   } catch {
     return '[unreadable address]';
   }

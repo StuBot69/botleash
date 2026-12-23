@@ -73,7 +73,7 @@ describe('asking a human', () => {
     const pending = surface.ask(REQ);
     await new Promise((r) => setTimeout(r, 5));
     surface.settle('approval-1', { approved: false });
-    expect(await pending).toEqual({ allowed: false, reason: REASONS.APPROVAL_DENIED });
+    expect(await pending).toEqual({ allowed: false, reason: REASONS.APPROVAL_DENIED, byPerson: true });
   });
 
   test('anything other than a literal true is a refusal, not an approval', async () => {

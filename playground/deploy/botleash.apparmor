@@ -1,0 +1,9 @@
+# Ubuntu 24.04 stops ordinary programs making the sandboxes browsers rely on. This lets these two browsers keep theirs.
+abi <abi/4.0>,
+include <tunables/global>
+profile botleash-chromium /opt/botleash/chromium/** flags=(unconfined) {
+  userns,
+}
+profile botleash-camoufox /opt/botleash/camoufox/** flags=(unconfined) {
+  userns,
+}

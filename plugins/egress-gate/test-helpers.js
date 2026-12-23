@@ -52,6 +52,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { spawnSync } from 'node:child_process';
+import { findChrome } from '../../lib/chrome.js';
 // NOTE: `expect` is deliberately NOT imported here. `expect.fail` does not exist
 // on `@jest/globals` in jest 30.4.2 (measured: typeof expect.fail === 'undefined'),
 // so the loud path throws a plain Error instead. See describeCamoufoxEngine.
@@ -672,4 +673,12 @@ export async function waitFor(predicate, { timeoutMs = 4000, intervalMs = 10, wh
     await new Promise((r) => setTimeout(r, intervalMs));
   }
   throw new Error(`timed out after ${timeoutMs}ms waiting for ${what}`);
+}
+/** Real Chrome tests. Skipped only where Chrome isn't installed, and never quietly on CI, where it is expected. */
+export function describeChrome(name, body) {
+  let bin = null; let why = '';
+  try { bin = findChrome({ configured: process.env.CAMOFOX_CHROME_EXECUTABLE || null, home: os.homedir() }); } catch (err) { why = err.message; }
+  if (bin) return describe(name, () => body(bin));
+  if (process.env.CI !== undefined) return describe(name, () => { test('Chrome is installed', () => { throw new Error(why); }); });
+  return describe.skip(`${name} (skipped: ${why})`, () => { test('needs Chrome', () => {}); });
 }

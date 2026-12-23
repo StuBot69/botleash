@@ -107,10 +107,12 @@ describe('Concurrency', () => {
       const failingUrl = `${testSiteUrl}/connection-reset`;
 
       await expect(failingClient.navigate(failingTab.tabId, failingUrl)).rejects.toMatchObject({ status: 500 });
-      await expect(failingClient.navigate(failingTab.tabId, failingUrl)).rejects.toMatchObject({ status: 500 });
+      // The browser may still be showing the last failure when we try again: "interrupted" (409). It counts as a failure too.
+      const failsAgain = { asymmetricMatch: (err) => err?.status === 500 || err?.status === 409 };
+      await expect(failingClient.navigate(failingTab.tabId, failingUrl)).rejects.toEqual(failsAgain);
 
       const [, healthySnapshot] = await Promise.all([
-        expect(failingClient.navigate(failingTab.tabId, failingUrl)).rejects.toMatchObject({ status: 500 }),
+        expect(failingClient.navigate(failingTab.tabId, failingUrl)).rejects.toEqual(failsAgain),
         healthyClient.getSnapshot(healthyTab.tabId),
       ]);
 

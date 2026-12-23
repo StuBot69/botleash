@@ -207,6 +207,8 @@
     "test": "npm run test:unit && npm run test:e2e && npm run test:plugins",
     "test:e2e": "NODE_OPTIONS='--experimental-vm-modules' jest --config jest.config.e2e.cjs --runInBand --forceExit",
     "test:plugins": "NODE_OPTIONS='--experimental-vm-modules' jest --forceExit plugins/",
+    "playground": "node playground/server.mjs",
+    "test:playground": "NODE_OPTIONS='--experimental-vm-modules' jest --forceExit --maxWorkers=6 tests/playground",
     "test:live": "RUN_LIVE_TESTS=1 NODE_OPTIONS='--experimental-vm-modules' jest --runInBand --forceExit tests/live",
     "test:debug": "DEBUG_SERVER=1 NODE_OPTIONS='--experimental-vm-modules' jest --runInBand --forceExit",
     "generate-openapi": "node scripts/generate-openapi.js",

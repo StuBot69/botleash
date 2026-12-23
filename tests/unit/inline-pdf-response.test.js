@@ -96,3 +96,10 @@ describe('readInlinePdfResponse', () => {
     expect(await readInlinePdfResponse({}, 'https://x/a.pdf')).toBeNull();
   });
 });
+
+test('a PDF opened at a certain page is still that PDF', async () => {
+  const { tabState, emit } = fakeTabState(); attachNavigationResponseTracker(tabState);
+  emit('response', fakeResponse({ url: 'https://x/a.pdf', contentType: 'application/pdf', body: Buffer.from('%PDF-1.4') }));
+  expect((await readInlinePdfResponse(tabState, 'https://x/a.pdf#page=2')).body.toString()).toBe('%PDF-1.4');
+  expect(await readInlinePdfResponse(tabState, 'https://x/a.pdf?other')).toBe(null);
+});

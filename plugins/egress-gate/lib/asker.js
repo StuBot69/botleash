@@ -38,9 +38,14 @@ const SCRIPT = [
 export function describe(record) {
   const lines = [`The browser wants to send a ${record.method} to:`, plainUrl(record.url), ''];
   if (record.cardNumber) lines.push('It carries what looks like a CARD NUMBER.');
+  if (record.carries?.length) lines.push(`It carries YOUR ${record.carries.join(' and ').toUpperCase()}.`);
+  if (record.newSite) lines.push(`You haven't approved this site before: ${record.newSite}`);
+  if (record.neverPay) lines.push('This site is on your NEVER PAY list. This may still be a payment.');
   if (record.fields?.length) lines.push(`Fields: ${record.fields.slice(0, 12).join(', ')}`);
   if (record.heldBecause) lines.push(`Held because: ${record.heldBecause}`);
   if (record.redirectedFrom) lines.push(`Redirected from: ${plainUrl(record.redirectedFrom)}`);
+  const covers = [record.carries?.length ? `sending it your ${record.carries.join(' and ')}` : null, record.newSite ? 'opening its pages' : null].filter(Boolean);
+  if (covers.length) lines.push('', `"Yes, this session" also covers ${covers.join(' and ')} again, until this browser session ends.`);
   lines.push('', 'Say no unless you started this.');
   return lines.join('\n').slice(0, 900);
 }
