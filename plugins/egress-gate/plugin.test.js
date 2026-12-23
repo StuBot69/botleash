@@ -199,7 +199,7 @@ describe('egress-gate plugin', () => {
   test('POST /egress-gate/approvals/:id requires an actual pending id', async () => {
     const app = fakeApp();
     const ctx = fakeCtx();
-    await register(app, ctx, {});
+    await register(app, ctx, { approvals: 'web' });
 
     const h = findHandler(app, 'POST /egress-gate/approvals/:id');
     const req = { params: { id: 'nope' }, body: { approved: true } };
@@ -207,6 +207,12 @@ describe('egress-gate plugin', () => {
     h(req, res);
     expect(res.body.status).toBe(409);
     expect(res.body.json).toEqual({ error: 'no such pending approval, or it was already settled' });
+  });
+
+  test.each([[undefined], ['Mac'], ['pop-up'], [null], [true]])('approvals set to %p: the web address still cannot approve', async (approvals) => {
+    const app = fakeApp(); await register(app, fakeCtx(), approvals === undefined ? {} : { approvals });
+    const res = resStub(); findHandler(app, 'POST /egress-gate/approvals/:id')({ params: { id: 'any' }, body: { approved: true } }, res);
+    expect(res.body.status).toBe(403);
   });
 
   test('with approvals: "mac" the web address cannot approve anything', async () => {

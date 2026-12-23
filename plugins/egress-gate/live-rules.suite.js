@@ -92,6 +92,30 @@ export function liveRules(engineEnv) {
     const written = [s.log, ...fs.readdirSync(s.file('diary')).map((f) => path.join(s.file('diary'), f))].map((f) => fs.readFileSync(f, 'utf8')).join('\n'); expect(written).toMatch(/email address/); expect(written).not.toMatch(SECRET);
   }, 150000);
 
+  test('contents on an OPTIONS request are held like any send, from a page and a worker; a yes sends them once', async () => {
+    const s = await server('options', {}); const { data } = await s.open('o', `${root}/page`); const n = arrived.length; const run = (expression) => s.call('POST', `/tabs/${data.tabId}/evaluate`, { userId: 'o', expression });
+    await run(`(()=>{fetch('/T-o1',{method:'OPTIONS',body:'secret=1'}).catch(()=>{});return 1})()`); await s.say(await s.next('o'), false);
+    await run(`(()=>{${work('fetch("${location.origin}/T-o2",{method:"OPTIONS",body:"secret=1"})')};return 1})()`); await s.say(await s.next('o'), false);
+    await nap(500); expect(arrived.slice(n)).toEqual([]);
+    await run(`(()=>{fetch('/T-o3',{method:'OPTIONS',body:'secret=1'}).catch(()=>{});return 1})()`); await s.say(await s.next('o'), true); await nap(1000);
+    expect(arrived.slice(n)).toMatchObject([{ method: 'OPTIONS', url: '/T-o3' }]); expect(await s.pending('o')).toEqual([]);
+    await run("fetch('/T-o4',{method:'OPTIONS'}).then(()=>1)"); expect(arrived.at(-1).url).toBe('/T-o4'); // nothing in it, so nothing to ask
+  }, 60000);
+
+  test('a card in a header is held, from a page and a worker; a yes sends it once; never-pay sites refuse a payment address', async () => {
+    const s = await server('headers', { rules: { neverPay: ['localhost'] } }); const { data } = await s.open('h', `${root}/page`); const n = arrived.length; const run = (expression) => s.call('POST', `/tabs/${data.tabId}/evaluate`, { userId: 'h', expression }); const h = '{headers:{"x-data":"4242424242424242"}}';
+    await run(`(()=>{fetch('/T-h1',${h}).catch(()=>{});return 1})()`); const q = await s.next('h'); expect(q).toMatchObject({ heldBecause: 'card-number-in-headers', cardNumber: true }); await s.say(q, false);
+    await run(`(()=>{${work(`fetch("\${location.origin}/T-h2",${h})`)};return 1})()`); await s.say(await s.next('h'), false); await nap(500); expect(arrived.slice(n)).toEqual([]);
+    await run(`(()=>{fetch('/T-h3',${h}).catch(()=>{});return 1})()`); await s.say(await s.next('h'), true); await nap(1000); expect(arrived.slice(n).map((a) => a.url)).toEqual(['/T-h3']);
+    await run(`fetch('http://localhost:${site.address().port}/payment?token=x',{mode:'no-cors'}).then(()=>1,()=>0)`); expect(await s.pending('h')).toEqual([]); expect(arrived.slice(n)).toHaveLength(1);
+    expect((await s.call('GET', '/egress-gate/audit')).data.entries[0]).toMatchObject({ decision: 'refused', reason: 'your-rule-never-pay-here' });
+  }, 60000);
+
+  test('asking for the PDF of a page that put a card in its own address goes through the gate', async () => {
+    const s = await server('pdf', {}); const { data } = await s.open('p', `${root}/page`); await s.call('POST', `/tabs/${data.tabId}/evaluate`, { userId: 'p', expression: "history.replaceState(0,'','/moved?x=4242424242424242')" }); const n = arrived.length;
+    const going = s.call('POST', `/tabs/${data.tabId}/fetch-current-resource`, { userId: 'p' }); await s.say(await s.next('p'), false); expect((await going).status).toBeGreaterThanOrEqual(400); expect(arrived.slice(n)).toEqual([]);
+  }, 60000);
+
   test('the file can not be read back through the server', async () => {
     const f = mine(); const s = await server('peek', { detailsFile: f }); const { data } = await s.open('a', `${root}/page`); expect(data.tabId).toBeTruthy();
     for (const r of [await s.open('a', `file://${f}`), await s.call('POST', `/tabs/${data.tabId}/navigate`, { userId: 'a', url: `file://${f}` }), await s.call('POST', `/tabs/${data.tabId}/upload`, { userId: 'a', selector: 'input', path: f }), await s.call('POST', `/tabs/${data.tabId}/evaluate`, { userId: 'a', expression: `fetch('file://${f}').then(r=>r.text()).catch(e=>'no')` })]) expect(r.text).not.toMatch(SECRET);

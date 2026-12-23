@@ -6597,29 +6597,21 @@ app.post('/tabs/:tabId/fetch-current-resource', async (req, res) => {
     if (!/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'Current tab does not have an HTTP resource' });
 
     // Prefer the bytes the browser already received for the current document
-    // (inline PDF); fall back to a Node-side refetch when unavailable.
+    // (inline PDF). When those are gone, the page itself asks for the file again,
+    // never this program: the egress gate only sees what the browser sends.
     let body = null;
     let mimeType = null;
     let source = 'navigation_response';
-    const inline = CONFIG.browserEngine === 'chrome' ? await fetchPdfInPage(tabState.page, url) : await readInlinePdfResponse(tabState, url);
+    const kept = CONFIG.browserEngine === 'chrome' ? null : await readInlinePdfResponse(tabState, url);
+    // Camoufox's PDF viewer may not ask for files itself; then the honest answer is that we don't have it.
+    const inline = kept ?? await fetchPdfInPage(tabState.page, url).catch(() => null);
+    if (!inline) return res.status(502).json({ error: 'The browser could not read this resource again. Refresh the tab and retry.' });
+    if (!kept) source = 'page_fetch';
     if (inline?.notPdf) return res.status(415).json({ error: 'Current resource is not a PDF' });
     if (inline?.exceedsLimit) {
       return res.status(413).json({ error: `Current resource exceeds ${MAX_FETCHED_RESOURCE_BYTES} byte limit` });
     }
-    if (inline) {
-      ({ body, mimeType } = inline);
-    } else {
-      source = 'refetch';
-      const response = await tabState.page.context().request.get(url);
-      const headers = response.headers();
-      mimeType = String(headers['content-type'] || '').split(';', 1)[0].toLowerCase();
-      if (mimeType !== 'application/pdf') return res.status(415).json({ error: 'Current resource is not a PDF' });
-      const declaredBytes = Number(headers['content-length']);
-      if (Number.isFinite(declaredBytes) && declaredBytes > MAX_FETCHED_RESOURCE_BYTES) {
-        return res.status(413).json({ error: `Current resource exceeds ${MAX_FETCHED_RESOURCE_BYTES} byte limit` });
-      }
-      body = await response.body();
-    }
+    ({ body, mimeType } = inline);
     if (body.length > MAX_FETCHED_RESOURCE_BYTES) {
       return res.status(413).json({ error: `Current resource exceeds ${MAX_FETCHED_RESOURCE_BYTES} byte limit` });
     }

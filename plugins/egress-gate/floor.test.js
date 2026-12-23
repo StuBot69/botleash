@@ -12,6 +12,7 @@ import { bodyKeys, describeBody, formKey, guardedRead, hasCard, plainUrl, sha } 
 
 const CARD = '4242424242424242';
 const raw = (text) => ({ kind: 'raw', bytes: text.length, sha: sha(text), text });
+const pc = (s) => [...s].map((c) => `%${c.charCodeAt(0).toString(16)}`).join('');
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 let open = [];
 afterEach(() => { for (const f of open) f.stop(); open = []; });
@@ -100,13 +101,27 @@ describe('an approval is good for one exact request', () => {
   });
 });
 
+describe('a read that carries contents', () => {
+  test('is asked about like any send, however the contents are wrapped; without contents it passes', async () => {
+    const t = await up({ timeoutMs: 3000 }); await t.join();
+    for (const body of [raw('secret=1'), { kind: 'form', form: { a: ['1'] } }, { kind: 'unreadable' }]) {
+      const going = t.ask({ method: 'OPTIONS', body }); expect(await t.answer(false)).toMatchObject({ method: 'OPTIONS', heldBecause: 'sends-data' }); expect((await going).allow).toBe(false);
+    }
+    expect((await t.ask({ method: 'OPTIONS', body: { kind: 'none' } })).allow).toBe(true); expect(t.approval.pendingCount()).toBe(0);
+  });
+});
+
 describe('which reads are held', () => {
   test.each([
     [`https://s.example/a?c=${CARD}`, 'image'], ['https://s.example/a?c=4242+4242+4242+4242', 'xmlhttprequest'], [`https://s.example/a/${CARD}`, 'main_frame'],
+    [`http://${CARD}.s.example/`, 'image'], [`http://${CARD}@s.example/a`, 'main_frame'], ['https://s.example/a?c=4242.4242.4242.4242', 'image'], ['https://s.example/a?c=4242_4242_4242_4242', 'image'], ['https://s.example/a/4242/4242/4242/4242', 'image'], ['https://s.example/a?c=3782-822463-10005', 'image'],
+    [`https://s.example/a?c=${pc(CARD)}`, 'image'], [`https://s.example/a?c=${encodeURIComponent(pc(CARD))}`, 'image'], [`https://s.example/a?b=%zz&c=${pc(CARD)}`, 'image'], [`https://s.example/a?c=caf%c3%a9${CARD}`, 'image'],
+    ['https://s.example/payment?token=x', 'xmlhttprequest'], ['https://s.example/payments?token=x', 'main_frame'],
     ['https://s.example/pay?basket=1', 'main_frame'], ['https://s.example/delete/42', 'xmlhttprequest'], ['https://s.example/x.png?fee=accepted', 'image'], ['https://s.example/x?acceptFee=1', 'main_frame'],
   ])('held: %s (%s)', (u, type) => expect(guardedRead(u, type)).toBeTruthy());
   test.each([
-    ['https://s.example/checkout', 'main_frame'], ['https://s.example/search?q=pay+slip', 'main_frame'], ['https://s.example/how-to-pay-tax?utm_source=x', 'main_frame'], ['https://s.example/buy-button.png?v=3', 'image'],
+    ['https://s.example/checkout', 'main_frame'], ['https://s.example/payment', 'main_frame'], ['https://s.example/repayments-guide?id=4', 'main_frame'], ['https://s.example/search?q=pay+slip', 'main_frame'], ['https://s.example/how-to-pay-tax?utm_source=x', 'main_frame'], ['https://s.example/buy-button.png?v=3', 'image'],
+    ['https://s.example/a?id=4242.4242.4242.4241', 'main_frame'], ['https://s.example/a?id=4242.4242-4242_4242', 'main_frame'], ['https://192.168.100.200/2026/12/22/1234567', 'main_frame'], ['https://s.example/map?at=51.50735,-0.12776', 'image'],
     ['https://s.example/a?id=4242424242424241', 'main_frame'], ['https://s.example/list?page=2&maxPrice=60', 'xmlhttprequest'],
   ])('let through: %s (%s)', (u, type) => expect(guardedRead(u, type)).toBe(null));
   test('a long number that is not a card is not called one', () => { expect(hasCard('order 1234567890123456')).toBe(false); expect(hasCard(`x${CARD}y`)).toBe(true); });

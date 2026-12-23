@@ -59,7 +59,17 @@ describe('holding', () => {
     await expect(viaHttp(port, `http://127.0.0.1:${to}/`)).rejects.toThrow();
   });
   test('it cannot be sent round in a circle through itself', async () => {
-    const { port } = await proxy(); for (const h of ['127.0.0.1', 'localhost']) expect((await viaHttp(port, `http://${h}:${port}/`)).status).toBeGreaterThanOrEqual(400); expect(asked.length).toBeLessThanOrEqual(2);
+    const { port } = await proxy(); for (const h of ['127.0.0.1', 'localhost', '[::ffff:127.0.0.1]', '[::ffff:7f00:1]']) { asked = []; say = () => asked.length < 20; expect((await viaHttp(port, `http://${h}:${port}/`)).status).toBeGreaterThanOrEqual(400); expect(asked).toHaveLength(1); }
+  });
+  test('a card number used as a sign-in name is held: a page writes it as http://card@site, and only the header shows it', async () => {
+    const to = await site(); const { port } = await proxy(); const basic = (name) => ({ headers: { authorization: `Basic ${Buffer.from(`${name}:pw`).toString('base64')}` } });
+    await viaHttp(port, `http://127.0.0.1:${to}/`, basic('4242424242424242')); await viaHttp(port, `http://127.0.0.1:${to}/`, basic('sam'));
+    expect(asked.map((q) => q.why)).toEqual(['card-number-in-headers', null]);
+  });
+  test("a card in a header is asked about; the site's own cookies and tags, and a page's address going back to its site, are not", async () => {
+    const to = await site(); const { port } = await proxy(); const u = `http://127.0.0.1:${to}/`; const C = '4242424242424242';
+    for (const headers of [{ 'x-data': C }, { [`x-${C}`]: '1' }, { referer: `http://other.test/z?x=${C}` }, { authorization: `Bearer ${C}` }]) { asked = []; await viaHttp(port, u, { headers }); expect(asked[0].why).toBe('card-number-in-headers'); }
+    for (const headers of [{ 'x-data': '4242424242424241' }, { cookie: `id=${C}` }, { 'if-none-match': `"${C}"` }, { referer: `${u}z?x=${C}` }]) { asked = []; await viaHttp(port, u, { headers }); expect(asked[0].why).toBe(null); }
   });
   test('web sockets and made-up methods never get through', async () => {
     const to = await site(); const { port } = await proxy(); say = (q) => !q.socket;

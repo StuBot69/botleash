@@ -108,7 +108,9 @@ async function setUp(app, ctx, pluginConfig, { rules, details }) {
     hide,
   });
   // approvals: "mac" = only the person at the Mac, by pop-up; the web route cannot approve. "web" = the old way.
-  const approvalsBy = pluginConfig.approvals === 'mac' ? 'mac' : 'web';
+  // Only the exact word "web" opens the web route: a setting left out or misspelt must not let the agent say yes to itself.
+  const approvalsBy = pluginConfig.approvals === 'web' ? 'web' : 'mac';
+  if (![undefined, 'mac', 'web'].includes(pluginConfig.approvals)) log('warn', 'egress gate does not know that approvals setting, using "mac"', { approvals: String(pluginConfig.approvals) });
   const asker = approvalsBy === 'mac'
     ? createMacAsker({ settle: (id, answer) => approval.settle(id, answer), log, maxOpen: Number(pluginConfig.maxQuestions) || 2 })
     : null;
@@ -376,7 +378,7 @@ async function setUp(app, ctx, pluginConfig, { rules, details }) {
     const snap = armed.snapshot();
     publishArmedMetric();
     const wide = floor
-      ? { ...floor.status(), holds: 'every request that sends data, from pages, frames, workers, service workers, beacons and each step of a redirect', refuses: 'web sockets, browser reports, unknown senders and unknown kinds of request', switchedOff: chrome ? ['quic', 'direct connections', 'webrtc outside the proxy'] : Object.keys(CLOSED_PREFS), partial: `reads (GET) are held only when the address carries a card number, or names a commitment and carries data${details?.count ? ', or carries one of your listed details' : ''}${rules.askNewSites ? ', or opens a site you have not approved' : ''}`, yourDetails: details?.count ?? 0, rules: { neverPay: rules.neverPay, askNewSites: rules.askNewSites, approvedSites: rules.approvedSites } }
+      ? { ...floor.status(), holds: 'every request that sends data, from pages, frames, workers, service workers, beacons and each step of a redirect', refuses: 'web sockets, browser reports, unknown senders and unknown kinds of request', switchedOff: chrome ? ['quic', 'direct connections', 'webrtc outside the proxy'] : Object.keys(CLOSED_PREFS), partial: `reads (GET) are held only when the address or a header carries a card number, or the address names a commitment and carries data${details?.count ? ', or carries one of your listed details' : ''}${rules.askNewSites ? ', or opens a site you have not approved' : ''}`, yourDetails: details?.count ?? 0, rules: { neverPay: rules.neverPay, askNewSites: rules.askNewSites, approvedSites: rules.approvedSites } }
       : { running: false, warning: 'page-level gate only: workers, keepalive and redirects are NOT held' };
     res.status(snap.armed ? 200 : 503).json(hide({ ...snap, browserWide: wide }));
   });

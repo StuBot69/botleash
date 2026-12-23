@@ -41,7 +41,7 @@ export function parseRules(raw) {
     /** The request goes to such a site, comes from a page on one, or was bounced on by one. */
     neverPayHere: (...urls) => neverPay.length > 0 && urls.some((u) => u && on(neverPay, siteOf(u))),
     looksLikePayment: ({ card, why, fields, url, text }) => {
-      if (card || why === 'card-number-in-address') return true;
+      if (card || /^card-number/.test(why ?? '')) return true;
       let where = ''; try { where = new URL(url).pathname; } catch { /* judged on the rest */ }
       return (fields ?? []).some((f) => MONEY_FIELD.test(f.split('.').at(-1))) || MONEY_PATH.test(where) || MONEY_TOKEN.test(text ?? '');
     },

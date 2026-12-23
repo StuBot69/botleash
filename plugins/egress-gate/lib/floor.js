@@ -133,7 +133,8 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
 
     let query = ''; try { query = new URL(url).search; } catch { /* described as unreadable below */ }
     // What else there is to ask about, beyond sending data: the person's own details in the address, and a new site.
-    const read = isSafeMethod(method) && !q.socket;
+    const hasBody = Boolean(q.body) && body.kind !== 'none';
+    const read = isSafeMethod(method) && !q.socket && !hasBody;
     const found = [...new Set([...(details?.find(url) ?? []), ...(Array.isArray(q.carries) ? q.carries.map(String) : [])])];
     let host = null; try { host = new URL(url).host; } catch { /* described as unreadable below */ }
     const opens = rules.askNewSites && q.type === 'main_frame' && !rules.approved(url);
@@ -144,8 +145,9 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
 
     const facts = describeBody({ text: body.text, form: body.form, query });
     if (body.kind === 'unreadable' || (body.kind === 'raw' && body.text === null)) facts.readable = false;
+    if (/^card-number/.test(q.why ?? '')) facts.card = true; // so the question says so, wherever the number was
     const row = {
-      method, url, userId, sessionKey: userId, tabId: null, resourceType: q.type, isNavigation: q.type === 'main_frame',
+      method, url, hasBody, userId, sessionKey: userId, tabId: null, resourceType: q.type, isNavigation: q.type === 'main_frame',
       fingerprint: { bytes: body.bytes ?? 0, digest: body.sha ? body.sha.slice(0, 16) : body.kind === 'form' ? bodyKey.slice(5, 21) : null },
       transport: q.socket ? 'websocket' : 'http', layer: 'browser-wide', fields: facts.fields, card: facts.card, unreadable: !facts.readable,
       heldBecause: q.why ?? (!read ? (q.from ? 'later-step-of-a-redirect' : 'sends-data') : found.length ? 'carries-your-details' : RULE_REASONS.NEW_SITE), redirectedFrom: q.from ? hide(plainUrl(q.from)) : null,

@@ -138,7 +138,7 @@ export function createApprovalSurface({
       redirectedFrom: hide(request.redirectedFrom ?? null),
       // Which kinds of the person's own details it carries, whether the site is new, and whether it is on the never-pay list.
       carries: request.carries ?? [],
-      newSite: request.newSite ?? null,
+      newSite: request.newSite ? hide(`http://${request.newSite}/`).replace(/^http:\/\/|\/$/g, '') : null, // a site's name can carry a detail too
       neverPay: request.neverPay === true,
       cardNumber: Boolean(request.card),
       adviser: request.adviser ?? null,

@@ -10,6 +10,7 @@ import { createAuditLog } from './lib/audit.js';
 import { createFloor } from './lib/floor.js';
 import { createDiary } from './lib/diary.js';
 import { describe as popup } from './lib/asker.js';
+import { parseRules } from './lib/siterules.js';
 
 const MINE = { email: ['sam@example.com'], phone: ['07700 900123'], postcode: ['ZZ99 9ZZ'], address: ['1 Example Street, Exampletown'], name: ['Sam Example'] };
 const d = createDetails(compileDetails(MINE));
@@ -96,6 +97,10 @@ describe('asking', () => {
     const t = await up(); const going = t.ask({ url: ONE }); const p = await t.say(false); expect(await going).toBe(false);
     expect(p).toMatchObject({ carries: [EMAIL, NAME], heldBecause: 'carries-your-details', method: 'GET' }); const words = popup(p);
     expect(words).toMatch(/YOUR EMAIL ADDRESS/); expect(words).toMatch(/t\.test/); expect(JSON.stringify([p, words, t.audit.list()])).not.toMatch(/sam/i);
+  });
+  test('a new site whose own name carries a detail is asked about without showing it', async () => {
+    const t = await up({ rules: parseRules({ askNewSites: true }) }); const going = t.ask({ url: `https://sam.example.com.t.test/x`, type: 'main_frame' }); const p = await t.say(false); expect(await going).toBe(false);
+    expect(p.newSite).toMatch(/t\.test$/); expect(JSON.stringify([p, popup(p)])).not.toMatch(/sam/i);
   });
   test('ten pictures at once make one question, and "this session" covers that kind to that site only', async () => {
     const t = await up(); const many = Promise.all(Array.from({ length: 10 }, (_, i) => t.ask({ url: `${ONE}${i}` })));

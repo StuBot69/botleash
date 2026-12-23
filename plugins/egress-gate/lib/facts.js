@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import '../addon/rules.js';
 
-export const { hasCard, guardedRead } = globalThis.holdRules;
+export const { hasCard, guardedRead, cardInHeaders } = globalThis.holdRules;
 
 /** Field names that mean money, identity or agreement. These always go to a person, whatever the adviser thinks. */
 export const SERIOUS = /card|cvv|cvc|iban|sort.?code|account|bank|pay|token|price|amount|total|terms|accept|agree|consent|trial|plan|order|basket|cart|book|seat|fee|purchase|buy|donat|subscri|password|passwd|otp|email|phone|address|message|comment|delete|remove|cancel|confirm/i;

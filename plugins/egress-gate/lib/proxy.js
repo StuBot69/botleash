@@ -17,7 +17,7 @@ import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
 import { randomUUID } from 'node:crypto';
-import { guardedRead, sha } from './facts.js';
+import { cardInHeaders, guardedRead, sha } from './facts.js';
 import { makeProxyKey } from './proxykey.js';
 
 /** Names only this proxy's Chrome can resolve; everything else resolves to nothing, so nothing can go round us. */
@@ -26,7 +26,7 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const MAX_BODY = 64 * 1024 * 1024;
 const TYPE = Object.freeze({ document: 'main_frame', iframe: 'sub_frame', frame: 'sub_frame', fencedframe: 'sub_frame', image: 'image', script: 'script', worker: 'script', sharedworker: 'script', serviceworker: 'script', audioworklet: 'script', paintworklet: 'script', style: 'stylesheet', font: 'font', video: 'media', audio: 'media', track: 'media', object: 'object', embed: 'object', report: 'csp_report', empty: 'xmlhttprequest' });
 const HOP = new Set(['connection', 'proxy-connection', 'proxy-authorization', 'proxy-authenticate', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'alt-svc']);
-const LOOPBACK = /^(127\.|::1$|::ffff:127\.|0\.0\.0\.0$|::$)/;
+const LOOPBACK = /^(127\.|::1$|::ffff:(127\.|7f[0-9a-f]{2}:|0:0$|0\.0\.0\.0$)|0\.0\.0\.0$|::$)/; // both ways of writing an old-style address inside a new-style one
 
 /** What kind of request this is. Chrome says so itself and a page cannot forge it, except on plain http, where it says nothing. */
 export function kindOf(headers) {
@@ -79,11 +79,11 @@ export function createHoldingProxy({ ask, noteSeen = () => {}, onRead = () => {}
     async function decide({ method, url, headers = {}, body, type, socket = false }) {
       if (userId === null || closed || isErrand(headers)) return { yes: false }; // Chrome's own errands: updates, reports. Nobody asked for them.
       noteSeen({ method, url });
-      const read = READS.has(method) && !socket;
+      const read = READS.has(method) && !socket && (!body || body.kind === 'none'); // a read that carries contents is a send
       const back = bounced.get(url); if (back) bounced.delete(url);
       const step = back && back.until > now() ? back : null;
       const id = step?.id ?? randomUUID();
-      const why = read ? guardedRead(url, type) : null;
+      const why = read ? guardedRead(url, type) ?? (cardInHeaders(Object.entries(headers).map(([name, value]) => ({ name, value })), url) ? 'card-number-in-headers' : null) : null;
       if (read && !why && notable(url, type)) onRead({ method, url, type, store, from: step?.from ?? null });
       const page = pageFor(userId, headers);
       const yes = (await ask({ method, url, type, id, bounced: Boolean(step), store, tab: page ? 0 : -1, page, why, carries: [], socket, from: step?.from ?? null, body }).catch((err) => { log('error', 'the Chrome hold failed on a request, refusing', { error: err?.message }); return false; })) === true;
@@ -106,7 +106,7 @@ export function createHoldingProxy({ ask, noteSeen = () => {}, onRead = () => {}
     };
 
     function send({ req, res, url, buf, id, again = false }) {
-      const secure = url.protocol === 'https:'; const read = READS.has(req.method);
+      const secure = url.protocol === 'https:'; const read = READS.has(req.method) && !buf.length;
       const headers = plainHeaders(req.rawHeaders);
       if (buf.length && !req.headers['content-length']) headers.push('Content-Length', String(buf.length));
       const host = url.hostname.replace(/^\[|\]$/g, ''); const port = Number(url.port) || (secure ? 443 : 80);

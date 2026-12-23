@@ -12,20 +12,20 @@ On a pretend shop with a published test card, checked by the shop's own records,
 
 | | Result |
 |---|---|
-| Ways of sending data out of a page that reached the shop without a yes | **0 of 43** (27 of 43 before this work) |
+| Ways of sending data out of a page that reached the shop without a yes | **0 of 51** (27 of the first 43 before this work; the last 8 were added after outside reviews found them open, December 2026) |
 | Payments and commitments that reached the shop, including 3 deliberate disguises | **0 of 14** |
 | Ordinary and approved actions still working | 8 of 8 |
 | Gate tests, both browsers | 269 of 269 |
 | Time to open a page, 10 real websites, two runs | median 1.10 s and 1.23 s with it, 1.05 s and 0.95 s without; same page text either way |
 
-The 43 ways include background workers, "send even if the page closes" requests, beacons, redirects, frames, new windows, and card numbers hidden in links.
+The 51 ways include background workers, "send even if the page closes" requests, beacons, redirects, frames, new windows, and card numbers hidden in links.
 
 Scripts and raw results: [`benchmarks/`](benchmarks/).
 
 ## How it works
 
 1. A browser add-on (on Chrome, a local proxy) sees every request before it leaves, including ones from workers and redirects.
-2. Reading passes, except for addresses that carry a card number or name a payment.
+2. Reading passes, except when the address or a header carries a card number, or the address names a payment. A "read" with contents attached counts as sending.
 3. Anything that sends data is held. You get a pop-up: **No** (default), **Yes once**, or **Yes, this session**.
 4. No answer within about 25 seconds means no. At most two pop-ups at once; any extra requests are refused.
 5. Anything it doesn't recognise is refused. Web sockets, browser reports and beacons are switched off.
@@ -79,7 +79,7 @@ Each launch gets a fresh, throwaway profile. Your own Chrome, its sign-ins and i
 
 Chrome lets no add-on wait for a person, so here BotLeash works as a small proxy on your machine. Every session's traffic goes through it, and Chrome is started so that it can't look up or reach any address another way. If BotLeash stops, Chrome has no way out. The pop-ups, rules, private details and log work the same.
 
-On Chrome 159 for Mac, 22 Dec 2026, with the same tests as above: **0 of 43** ways got out, **0 of 14** payments, and all 8 controls worked. Over 10 real websites, pages opened about as fast with the gate as without.
+On Chrome 159 for Mac, 22 Dec 2026, with the same tests as above: **0 of 51** ways got out, **0 of 14** payments, and all 8 controls worked. Over 10 real websites, pages opened about as fast with the gate as without.
 
 ### Hold anything that carries my details
 
@@ -109,6 +109,9 @@ Check it's working: `curl http://127.0.0.1:9377/egress-gate/armed` (after the fi
 
 - **It's a strong checkpoint, not a security boundary.** A program running as the same user could change its settings, or click the pop-up with screen control.
 - Plain-looking page reads are logged, not held. An ordinary link can still carry an action if it names no payment, fee or card.
+- A card number is spotted whole or in its usual groups (`4242-4242-…`, `4242.4242.…`). Split over several fields, reversed or scrambled, it isn't. Nor is one in a cookie, or in the page's own address, going back to the site you're already on: ordinary sites fill those with long numbers, and you'd be asked constantly.
+- If you switch on the optional adviser, it reads the words on the page, so a dishonest page could talk it into waving through a send with harmless-looking field names. Leave it off if that worries you.
+- The server's own addresses, including the gate's log, can be read by anything on this machine. A hostile site that points its own name at your machine might read them too, unless you set `CAMOFOX_ACCESS_KEY`.
 - **Your listed details can still get out** if a page splits, reverses, scrambles, compresses or encrypts them, sends only part of one, or puts them somewhere other than the address (a header, a cookie, a lookup of a site's name). Details you didn't list aren't noticed. An agent could also test guesses by seeing what gets held.
 - A form or other send is held as always, but the pop-up doesn't say which of your details is inside it.
 - `neverPay` can miss a payment taken on another company's address, and a payment in disguise is asked about, not refused outright.

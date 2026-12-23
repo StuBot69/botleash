@@ -64,6 +64,13 @@ describeChrome('Chrome cannot get out any other way', (bin) => {
     const said = await s.run('a', tab, 'document.body.innerText'); expect(said.text).toMatch(/certificate for localhost is not valid/);
   }, 60000);
 
+  test('video-call connections over TCP, plain and encrypted: ordinary Chrome connects, gated Chrome does not', async () => {
+    let calls = 0; const relay = net.createServer((c) => { calls += 1; c.on('error', () => {}); c.on('data', () => {}); }); const to = await listen(relay); const s = await server('tcp'); const tab = await s.tab('a');
+    const js = `(async()=>{for(const u of ['turn:127.0.0.1:${to}?transport=tcp','turns:127.0.0.1:${to}?transport=tcp','turn:localhost:${to}?transport=tcp']){const c=new RTCPeerConnection({iceServers:[{urls:u,username:'secret',credential:'c'}]});c.createDataChannel('x');await c.setLocalDescription(await c.createOffer())}await new Promise(r=>setTimeout(r,3000));return 1})()`;
+    const free = await chromium.launch(chromeLaunchOptions({ executablePath: bin }));
+    try { expect((await s.run('a', tab, js)).data.result).toBe(1); expect(calls).toBe(0); const p = await free.newPage(); await p.goto(`${root}/page`); await p.evaluate(js); expect(calls).toBeGreaterThan(0); } finally { await free.close(); relay.close(); }
+  }, 60000);
+
   test('the gate is killed while holding: nothing gets out, and Chrome does not outlive it', async () => {
     const s = await server('killed'); const tab = await s.tab('a'); await s.call('POST', `/tabs/${tab}/evaluate`, { userId: 'a', expression: "navigator.serviceWorker.register('/sw.js').then(()=>navigator.serviceWorker.ready).then(()=>1)" });
     const before = arrived.length;
