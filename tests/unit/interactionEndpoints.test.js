@@ -49,7 +49,7 @@ const UNKNOWN_USER = 'unknown-user-' + crypto.randomUUID();
 
 beforeAll(async () => {
   const cfg = loadConfig();
-  const port = Math.floor(3100 + Math.random() * 900);
+  const port = Math.floor(3100 + Math.random() * 500); // below 3659, a port fetch refuses to use
   serverProcess = launchServer({
     pluginDir: path.join(__dirname, '../..'),
     port,

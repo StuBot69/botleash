@@ -105,8 +105,12 @@ export function createApprovalSurface({
    * action budget for the operation that triggered the request, and the gate
    * sits inside that budget. Overriding a shared property would also be racy
    * under concurrent requests.
+   *
+   * `keep: false` is for a question that was not about sending, such as opening
+   * a new site: the caller remembers what was agreed, and no grant is stored that
+   * would later cover a request to the same address that carries a card number.
    */
-  async function ask(request, { timeoutMs: overrideMs } = {}) {
+  async function ask(request, { timeoutMs: overrideMs, keep = true } = {}) {
     const waitMs = Number.isFinite(overrideMs) && overrideMs > 0 ? overrideMs : timeoutMs;
 
     if (!available()) {
@@ -206,7 +210,7 @@ export function createApprovalSurface({
     // so the repeat went through anyway. The honest fix is that a one-time
     // approval is never a standing grant at all -- it allows the request it was
     // given for, and nothing else.
-    if (scope === 'session') {
+    if (scope === 'session' && keep) {
       grantsFor(record.sessionKey).set(grantKey(grant), grant);
     }
 

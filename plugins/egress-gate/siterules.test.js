@@ -50,6 +50,11 @@ describe('never pay on this site', () => {
 
 describe('always ask on a new site', () => {
   const RULE = { askNewSites: true, approvedSites: ['known.example'] };
+  test('a yes for the session to opening a site does not cover a card number sent to that same address later', async () => {
+    const t = await up(RULE); const url = 'https://shop.example/'; let g = t.ask({ url }); expect((await t.say(true, 'session')).newSite).toBe('shop.example'); expect(await g).toBe(true);
+    expect(await t.ask({ url })).toBe(true); // still not asked again about the site
+    g = t.ask({ url, type: 'xmlhttprequest', why: 'card-number-in-headers', headersOnly: true }); expect((await t.say(false)).cardNumber).toBe(true); expect(await g).toBe(false);
+  });
   test('asks once for a site, then not again this session; approved sites are not asked about', async () => {
     const t = await up(RULE); expect(t.proved).toBe(true); expect(await t.ask({ url: 'https://news.known.example/a' })).toBe(true); expect(t.read).toHaveLength(1);
     const g = t.ask({ url: 'https://new.example/a' }); expect(await t.say(true, 'session')).toMatchObject({ newSite: 'new.example', heldBecause: 'new-site' }); expect(await g).toBe(true);

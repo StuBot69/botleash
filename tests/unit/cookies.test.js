@@ -12,7 +12,7 @@ let serverProcess = null;
 let serverUrl = null;
 
 async function startServerWithApiKey(apiKey) {
-  const port = Math.floor(3100 + Math.random() * 900);
+  const port = Math.floor(3100 + Math.random() * 500); // below 3659, a port fetch refuses to use
   const cfg = loadConfig();
   const pluginDir = path.join(__dirname, '../..');
 
@@ -37,7 +37,7 @@ async function startServerWithApiKey(apiKey) {
 }
 
 async function startServerWithoutApiKey() {
-  const port = Math.floor(3100 + Math.random() * 900);
+  const port = Math.floor(3100 + Math.random() * 500);
   const cfg = loadConfig();
   const pluginDir = path.join(__dirname, '../..');
 

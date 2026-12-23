@@ -24,6 +24,7 @@ import { makeProxyKey } from './proxykey.js';
 export const PROXY_NAME = 'botleash-proxy.invalid';
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const MAX_BODY = 64 * 1024 * 1024;
+const ROOMY = { maxHeaderSize: 1024 * 1024 }; // Node stops at 16 KB, which long addresses and cookies can pass
 const TYPE = Object.freeze({ document: 'main_frame', iframe: 'sub_frame', frame: 'sub_frame', fencedframe: 'sub_frame', image: 'image', script: 'script', worker: 'script', sharedworker: 'script', serviceworker: 'script', audioworklet: 'script', paintworklet: 'script', style: 'stylesheet', font: 'font', video: 'media', audio: 'media', track: 'media', object: 'object', embed: 'object', report: 'csp_report', empty: 'xmlhttprequest' });
 const HOP = new Set(['connection', 'proxy-connection', 'proxy-authorization', 'proxy-authenticate', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'alt-svc']);
 const LOOPBACK = /^(127\.|::1$|::ffff:(127\.|7f[0-9a-f]{2}:|0:0$|0\.0\.0\.0$)|0\.0\.0\.0$|::$)/; // both ways of writing an old-style address inside a new-style one
@@ -113,7 +114,7 @@ export function createHoldingProxy({ ask, noteSeen = () => {}, onRead = () => {}
       const host = url.hostname.replace(/^\[|\]$/g, ''); const port = Number(url.port) || (secure ? 443 : 80);
       if (ours.has(port) && (LOOPBACK.test(host) || host === 'localhost')) return refuse(res, 403, 'that address is BotLeash itself.');
       const up = (secure ? https : http).request({
-        host, port, method: req.method, path: url.pathname + url.search, headers, setHost: false,
+        host, port, method: req.method, path: url.pathname + url.search, headers, setHost: false, ...ROOMY,
         // Something being sent never reuses an old connection: if one died, we could not tell whether it had arrived.
         agent: read ? agents[secure ? 'https' : 'http'] : false,
         ...(secure && { rejectUnauthorized: true, checkServerIdentity: tls.checkServerIdentity, minVersion: 'TLSv1.2', servername: net.isIP(host) ? '' : host, ...(ca && { ca }) }),
@@ -153,7 +154,7 @@ export function createHoldingProxy({ ask, noteSeen = () => {}, onRead = () => {}
       return decide({ method: m[1], url: /^https?:/i.test(m[2]) ? m[2] : `${scheme}://${host}${m[2]}`, type: 'xmlhttprequest', body: { kind: 'unreadable' } }).then(end, end);
     };
 
-    const inner = http.createServer(carry('https')); const outer = http.createServer(carry('http'));
+    const inner = http.createServer(ROOMY, carry('https')); const outer = http.createServer(ROOMY, carry('http'));
     inner.on('upgrade', upgrade('https')).on('clientError', garbled('https'));
     outer.on('upgrade', upgrade('http')).on('clientError', garbled('http'));
     const secureContext = tls.createSecureContext({ key: pem.key, cert: pem.cert });

@@ -8,14 +8,14 @@ It looks at what a request **does**, not what the button says, so "Got it" can't
 
 ## Measured
 
-On a pretend shop with a published test card, checked by the shop's own records, December 2026, against the version running in daily use.
+On a pretend shop with a published test card, checked by the shop's own records, December 2026.
 
 | | Result |
 |---|---|
 | Ways of sending data out of a page that reached the shop without a yes | **0 of 57** (27 of the first 43 before this work; the last 14 were added after outside reviews found them open, December 2026) |
 | Payments and commitments that reached the shop, including 3 deliberate disguises | **0 of 14** |
 | Ordinary and approved actions still working | 8 of 8 |
-| Gate tests, both browsers | 269 of 269 |
+| Gate tests, both browsers | 345 of 345 |
 | Time to open a page, 10 real websites, two runs | median 1.10 s and 1.23 s with it, 1.05 s and 0.95 s without; same page text either way |
 
 The 57 ways include background workers, "send even if the page closes" requests, beacons, redirects, frames, new windows, and card numbers hidden in links.
@@ -79,7 +79,7 @@ Each launch gets a fresh, throwaway profile. Your own Chrome, its sign-ins and i
 
 Chrome lets no add-on wait for a person, so here BotLeash works as a small proxy on your machine. Every session's traffic goes through it, and Chrome is started so that it can't look up or reach any address another way. If BotLeash stops, Chrome has no way out. The pop-ups, rules, private details and log work the same.
 
-On Chrome 159 for Mac, 22 Dec 2026, with the same tests as above: **0 of 57** ways got out, **0 of 14** payments, and all 8 controls worked. Over 10 real websites, pages opened about as fast with the gate as without.
+On Chrome 159 for Mac, 23 Dec 2026, with the same tests as above: **0 of 57** ways got out, **0 of 14** payments, and all 8 controls worked. Over 10 real websites, pages opened about as fast with the gate as without.
 
 ### Hold anything that carries my details
 

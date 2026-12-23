@@ -46,6 +46,8 @@ export const CLOSED_PREFS = Object.freeze({
   'dom.fetchKeepalive.enabled': false,
   'media.peerconnection.enabled': false,
   'network.webtransport.enabled': false,
+  'dom.reporting.enabled': false, // reports a site asks for by header look like ordinary sends, so one blocked picture asked three questions
+  'extensions.webextensions.restrictedDomains': '', // sites listed here are hidden from add-ons; Camoufox lists none, and this keeps it so
 });
 
 /** A site may load one picture six times. One No answers the same question for this long; it only ever refuses. */
@@ -77,7 +79,7 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
       if (left < 1000) return { allowed: false, reason: REASONS.APPROVAL_TIMEOUT };
       const open = waiting.get(question);
       if (!open) {
-        const mine = approval.ask(row, { timeoutMs: left }); waiting.set(question, mine);
+        const mine = approval.ask(row, { timeoutMs: left, keep: false }); waiting.set(question, mine);
         try { return await mine; } finally { waiting.delete(question); }
       }
       const out = await open.catch(() => ({ allowed: false, reason: REASONS.APPROVAL_ERRORED }));
