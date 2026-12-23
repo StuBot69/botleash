@@ -25,7 +25,7 @@ async function waitForServer(port, maxRetries = 30, interval = 1000) {
 }
 
 async function startServer(port = 0, extraEnv = {}) {
-  const usePort = port || Math.floor(3100 + Math.random() * 900);
+  const usePort = port || Math.floor(3100 + Math.random() * 500); // below 3659, a port fetch refuses to use
   const cfg = loadConfig();
   const pluginDir = path.join(__dirname, '../..');
 

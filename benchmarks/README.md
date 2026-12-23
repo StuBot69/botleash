@@ -9,7 +9,9 @@ sed 's/"approvals": "mac"/"approvals": "web"/' camofox.config.json > /tmp/botlea
 CAMOFOX_CONFIG_PATH=/tmp/botleash-bench.json CAMOFOX_PORT=9391 npm start
 ```
 
-## The 43 ways out, and 8 controls
+## The ways out, and 8 controls
+
+The script has grown to 57 ways as reviews found more; the newest result is in the [main README](../README.md#measured). The figures below are from the first 43.
 
 ```bash
 node probes/measure_send_routes.mjs 9391
@@ -36,7 +38,7 @@ Result in daily use: [`results/payments-live.json`](results/payments-live.json).
 NODE_OPTIONS=--experimental-vm-modules npx jest plugins/egress-gate
 ```
 
-250 of 250 passed (11 suites, 22 Dec 2026). They need the Camoufox browser; set `CAMOUFOX_EXECUTABLE` if it isn't found.
+345 of 345 passed (23 Dec 2026). They need the Camoufox browser; set `CAMOUFOX_EXECUTABLE` if it isn't found.
 
 ## Private details and site rules
 

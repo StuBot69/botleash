@@ -66,6 +66,12 @@ describe('holding', () => {
     await viaHttp(port, `http://127.0.0.1:${to}/`, basic('4242424242424242')); await viaHttp(port, `http://127.0.0.1:${to}/`, basic('sam'));
     expect(asked.map((q) => q.why)).toEqual(['card-number-in-headers', null]);
   });
+  test('long addresses and cookies are asked about and sent like any other, in both directions', async () => {
+    const got = []; const big = 'a'.repeat(40000); const srv = http.createServer({ maxHeaderSize: 1024 * 1024 }, (q, r) => { got.push(q.url.length + (q.headers.cookie ?? '').length); r.writeHead(200, { 'x-big': big }); r.end('ok'); }); await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+    const { port } = await proxy(); const u = `http://127.0.0.1:${srv.address().port}/`;
+    const fetchBig = (url, headers) => new Promise((ok, bad) => { http.get({ port, host: '127.0.0.1', path: url, headers: { host: new URL(url).host, ...headers }, maxHeaderSize: 1024 * 1024 }, (r) => { r.resume(); r.on('end', () => ok([r.statusCode, r.headers['x-big']?.length])); }).on('error', bad); });
+    try { expect(await fetchBig(`${u}?q=${big}`, {})).toEqual([200, 40000]); expect(await fetchBig(u, { cookie: `c=${big}` })).toEqual([200, 40000]); expect(got.every((n) => n > 40000)).toBe(true); } finally { srv.close(); srv.closeAllConnections(); }
+  });
   test("a card in a header is asked about; the site's own cookies and tags, and a page's address going back to its site, are not", async () => {
     const to = await site(); const { port } = await proxy(); const u = `http://127.0.0.1:${to}/`; const C = '4242424242424242';
     for (const name of ['accept', 'accept-language', 'if-none-match', 'if-modified-since', 'range', 'user-agent']) { asked = []; await viaHttp(port, u, { headers: { [name]: C } }); expect([name, asked[0].why]).toEqual([name, 'card-number-in-headers']); }
