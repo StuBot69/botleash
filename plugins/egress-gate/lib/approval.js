@@ -145,6 +145,7 @@ export function createApprovalSurface({
       newSite: request.newSite ? hide(`http://${request.newSite}/`).replace(/^http:\/\/|\/$/g, '') : null, // a site's name can carry a detail too
       neverPay: request.neverPay === true,
       cardNumber: Boolean(request.card),
+      standing: keep, // a yes for the session will cover later sends to this address, so the question says so
       adviser: request.adviser ?? null,
     };
 

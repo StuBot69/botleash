@@ -26,7 +26,7 @@ Scripts and raw results: [`benchmarks/`](benchmarks/).
 
 1. A browser add-on (on Chrome, a local proxy) sees every request before it leaves, including ones from workers and redirects.
 2. Reading passes, except when the address or a header carries a card number, or the address names a payment. A "read" with contents attached counts as sending.
-3. Anything that sends data is held. You get a pop-up: **No** (default), **Yes once**, or **Yes, this session**.
+3. Anything that sends data is held. You get a pop-up: **No** (default), **Yes once**, or **Yes, this session**, which also allows anything else sent to that exact address, whatever it contains, until the browser session ends.
 4. No answer within about 25 seconds means no. At most two pop-ups at once; any extra requests are refused.
 5. Anything it doesn't recognise is refused. Web sockets, browser reports and beacons are switched off.
 6. The agent can't approve its own request: the web approval address refuses.

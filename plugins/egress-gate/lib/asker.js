@@ -34,20 +34,27 @@ const SCRIPT = [
   'end run',
 ];
 
-/** Words a person can judge: what, where, which fields (names only), and why it was held. */
+/** A page picks its own addresses and field names, so a long one must not push the warnings off the pop-up. */
+const short = (text, most) => (text.length > most ? `${text.slice(0, most)}... (shortened)` : text);
+/** Nor may it start a new line, or use invisible characters, to add words that look like ours. */
+const oneLine = (text, most) => short(String(text).replace(/[\s\p{C}]+/gu, ' ').trim(), most);
+
+/** Words a person can judge: what, where, which fields (names only), why it was held, and what a yes covers. */
 export function describe(record) {
-  const lines = [`The browser wants to send a ${record.method} to:`, plainUrl(record.url), ''];
+  const lines = [`The browser wants to send a ${record.method} to:`, oneLine(plainUrl(record.url), 300), ''];
   if (record.cardNumber) lines.push('It carries what looks like a CARD NUMBER.');
   if (record.carries?.length) lines.push(`It carries YOUR ${record.carries.join(' and ').toUpperCase()}.`);
-  if (record.newSite) lines.push(`You haven't approved this site before: ${record.newSite}`);
+  if (record.newSite) lines.push(`You haven't approved this site before: ${oneLine(record.newSite, 253)}`);
   if (record.neverPay) lines.push('This site is on your NEVER PAY list. This may still be a payment.');
-  if (record.fields?.length) lines.push(`Fields: ${record.fields.slice(0, 12).join(', ')}`);
+  if (record.fields?.length) lines.push(`Fields: ${oneLine(record.fields.slice(0, 12).join(', '), 240)}`);
   if (record.heldBecause) lines.push(`Held because: ${record.heldBecause}`);
-  if (record.redirectedFrom) lines.push(`Redirected from: ${plainUrl(record.redirectedFrom)}`);
+  if (record.redirectedFrom) lines.push(`Redirected from: ${oneLine(plainUrl(record.redirectedFrom), 200)}`);
   const covers = [record.carries?.length ? `sending it your ${record.carries.join(' and ')}` : null, record.newSite ? 'opening its pages' : null].filter(Boolean);
-  if (covers.length) lines.push('', `"Yes, this session" also covers ${covers.join(' and ')} again, until this browser session ends.`);
-  lines.push('', 'Say no unless you started this.');
-  return lines.join('\n').slice(0, 900);
+  const end = [];
+  if (record.standing) end.push('', '"Yes, this session" also allows anything else sent to this exact address, even if the contents or amount change, until this browser session ends.');
+  if (covers.length) end.push('', `"Yes, this session" also covers ${covers.join(' and ')} again, until this browser session ends.`);
+  end.push('', 'Say no unless you started this.');
+  return `${short(lines.join('\n'), 1500)}\n${end.join('\n')}`;
 }
 
 export function createMacAsker({ settle, log = () => {}, maxOpen = 2, now = () => Date.now(), run = execFile } = {}) {
