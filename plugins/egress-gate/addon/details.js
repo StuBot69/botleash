@@ -35,11 +35,11 @@
     if (depth === 0) return;
     // Unwrapped text that is itself readable may be wrapped again, so it gets the full look; rubbish gets a quick one.
     const inner = (raw) => { if (raw.length < 5) return; test(words(raw), list, found); if (depth > 1 && !/[^\t\n\r\x20-\x7e]/.test(raw)) look(raw, list, found, depth - 1); };
-    for (const [run] of t.matchAll(/[A-Za-z0-9+/_-]{8,}/g)) {
+    for (const [run] of t.matchAll(/[A-Za-z0-9+/_-]{7,}/g)) {
       const parts = new Set([run, ...run.split('/'), ...run.split(/[-_]/)]);
-      for (const p of parts) if (p.length >= 8) for (let i = 0; i < 4; i++) inner(base64(p.slice(i)));
+      for (const p of parts) if (p.length >= 7) for (let i = 0; i < 4; i++) inner(base64(p.slice(i)));
     }
-    for (const [run] of t.matchAll(/(?:[0-9a-f]{2}){6,}/gi)) inner(run.replace(/../g, (h) => String.fromCharCode(parseInt(h, 16))));
+    for (const [run] of t.matchAll(/(?:[0-9a-f]{2}){5,}/gi)) inner(run.replace(/../g, (h) => String.fromCharCode(parseInt(h, 16))));
   }
   /** The kinds of detail found, e.g. ['email address']. */
   function find(text, list) {

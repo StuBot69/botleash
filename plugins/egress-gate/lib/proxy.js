@@ -83,10 +83,11 @@ export function createHoldingProxy({ ask, noteSeen = () => {}, onRead = () => {}
       const back = bounced.get(url); if (back) bounced.delete(url);
       const step = back && back.until > now() ? back : null;
       const id = step?.id ?? randomUUID();
-      const why = read ? guardedRead(url, type) ?? (cardInHeaders(Object.entries(headers).map(([name, value]) => ({ name, value })), url) ? 'card-number-in-headers' : null) : null;
+      const card = cardInHeaders(Object.entries(headers).map(([name, value]) => ({ name, value })), url); // on a send too, so the question says so
+      const why = (read ? guardedRead(url, type) : null) ?? (card ? 'card-number-in-headers' : null);
       if (read && !why && notable(url, type)) onRead({ method, url, type, store, from: step?.from ?? null });
       const page = pageFor(userId, headers);
-      const yes = (await ask({ method, url, type, id, bounced: Boolean(step), store, tab: page ? 0 : -1, page, why, carries: [], socket, from: step?.from ?? null, body }).catch((err) => { log('error', 'the Chrome hold failed on a request, refusing', { error: err?.message }); return false; })) === true;
+      const yes = (await ask({ method, url, type, id, bounced: Boolean(step), store, tab: page ? 0 : -1, page, why, card, carries: [], socket, from: step?.from ?? null, body }).catch((err) => { log('error', 'the Chrome hold failed on a request, refusing', { error: err?.message }); return false; })) === true;
       return { yes: yes && !closed, id };
     }
 

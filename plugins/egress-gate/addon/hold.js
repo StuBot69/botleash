@@ -33,10 +33,8 @@ async function bodyOf(d) {
   return { kind: 'raw', bytes: all.length, sha: hex(await crypto.subtle.digest('SHA-256', all)), text: all.length <= 65536 ? new TextDecoder().decode(all) : null };
 }
 const ask = (d, more) => call('/hold/ask', { method: d.method, url: d.url, type: d.type, id: d.requestId, store: d.cookieStoreId || null, tab: d.tabId, page: (d.frameAncestors && d.frameAncestors.length ? d.frameAncestors[d.frameAncestors.length - 1].url : d.documentUrl) || null, ...more });
-const asked = new Set(); // requestIds whose present step a person has already been asked about
 async function decide(d) {
   if (d.url.startsWith(HOLD.url + '/hold/')) return {}; // our own question; needs the key to mean anything
-  asked.delete(d.requestId);
   const back = bounced.has(d.requestId);
   const last = steps.get(d.requestId) || null;
   const from = back || last !== d.url ? last : null;
@@ -49,7 +47,6 @@ async function decide(d) {
     if (holdRules.notable(d.url, d.type)) call('/hold/note', { method: d.method, url: d.url, type: d.type, store: d.cookieStoreId || null, from }).catch(() => {});
     return {};
   }
-  asked.add(d.requestId);
   const answer = await ask(d, { bounced: back, why, carries, socket, from, body: await bodyOf(d) });
   return { cancel: answer.allow !== true };
 }
@@ -61,12 +58,13 @@ browser.webRequest.onBeforeRequest.addListener((d) => decide(d).catch(() => ({ c
 browser.webRequest.onBeforeSendHeaders.addListener((d) => {
   if (d.url.startsWith(HOLD.url + '/hold/')) return {};
   if (!passed.has(d.requestId)) return { cancel: true };
-  // The first moment the headers can be seen. A read that carries a card number in one waits like any other.
-  try { if (asked.has(d.requestId) || !holdRules.cardInHeaders((d.requestHeaders || []).map((h) => ({ name: h.name, value: h.value ?? String.fromCharCode(...(h.binaryValue || [])) })), d.url)) return {}; } catch (e) { return { cancel: true }; }
-  return ask(d, { bounced: false, why: 'card-number-in-headers', carries: [], socket: false, from: null, body: { kind: 'none' } }).then((a) => ({ cancel: a.allow !== true }), () => ({ cancel: true }));
+  // The first moment the headers can be seen. A card number in one is asked about, even if the request itself already was:
+  // that question could not say so.
+  try { if (!holdRules.cardInHeaders((d.requestHeaders || []).map((h) => ({ name: h.name, value: h.value ?? String.fromCharCode(...(h.binaryValue || [])) })), d.url)) return {}; } catch (e) { return { cancel: true }; }
+  return ask(d, { bounced: false, why: 'card-number-in-headers', headersOnly: true, carries: [], socket: false, from: null, body: { kind: 'none' } }).then((a) => ({ cancel: a.allow !== true }), () => ({ cancel: true }));
 }, { urls: ['<all_urls>', 'ws://*/*', 'wss://*/*'] }, ['blocking', 'requestHeaders']);
 browser.webRequest.onHeadersReceived.addListener((d) => { if (d.statusCode >= 300 && d.statusCode < 400) bounced.add(d.requestId); }, { urls: ['<all_urls>'] });
-const forget = (d) => { passed.delete(d.requestId); asked.delete(d.requestId); steps.delete(d.requestId); bounced.delete(d.requestId); };
+const forget = (d) => { passed.delete(d.requestId); steps.delete(d.requestId); bounced.delete(d.requestId); };
 browser.webRequest.onCompleted.addListener(forget, { urls: ['<all_urls>'] });
 browser.webRequest.onErrorOccurred.addListener(forget, { urls: ['<all_urls>'] });
 if (HOLD.details) { mine = fetchDetails(); mine.catch(() => {}); }

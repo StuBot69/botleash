@@ -68,8 +68,10 @@ describe('holding', () => {
   });
   test("a card in a header is asked about; the site's own cookies and tags, and a page's address going back to its site, are not", async () => {
     const to = await site(); const { port } = await proxy(); const u = `http://127.0.0.1:${to}/`; const C = '4242424242424242';
+    for (const name of ['accept', 'accept-language', 'if-none-match', 'if-modified-since', 'range', 'user-agent']) { asked = []; await viaHttp(port, u, { headers: { [name]: C } }); expect([name, asked[0].why]).toEqual([name, 'card-number-in-headers']); }
+    asked = []; await viaHttp(port, u, { method: 'POST', body: 'x=1', headers: { 'x-data': C } }); expect(asked[0]).toMatchObject({ card: true, why: 'card-number-in-headers' });
     for (const headers of [{ 'x-data': C }, { [`x-${C}`]: '1' }, { referer: `http://other.test/z?x=${C}` }, { authorization: `Bearer ${C}` }]) { asked = []; await viaHttp(port, u, { headers }); expect(asked[0].why).toBe('card-number-in-headers'); }
-    for (const headers of [{ 'x-data': '4242424242424241' }, { cookie: `id=${C}` }, { 'if-none-match': `"${C}"` }, { referer: `${u}z?x=${C}` }]) { asked = []; await viaHttp(port, u, { headers }); expect(asked[0].why).toBe(null); }
+    for (const headers of [{ 'x-data': '4242424242424241' }, { cookie: `id=${C}` }, { 'if-none-match': '"5f1a-60c2b"', accept: 'text/html,application/xml;q=0.9,*/*;q=0.8', 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36' }, { referer: `${u}z?x=${C}` }]) { asked = []; await viaHttp(port, u, { headers }); expect(asked[0].why).toBe(null); }
   });
   test('web sockets and made-up methods never get through', async () => {
     const to = await site(); const { port } = await proxy(); say = (q) => !q.socket;

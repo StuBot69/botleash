@@ -107,7 +107,9 @@ export function liveRules(engineEnv) {
     await run(`(()=>{fetch('/T-h1',${h}).catch(()=>{});return 1})()`); const q = await s.next('h'); expect(q).toMatchObject({ heldBecause: 'card-number-in-headers', cardNumber: true }); await s.say(q, false);
     await run(`(()=>{${work(`fetch("\${location.origin}/T-h2",${h})`)};return 1})()`); await s.say(await s.next('h'), false); await nap(500); expect(arrived.slice(n)).toEqual([]);
     await run(`(()=>{fetch('/T-h3',${h}).catch(()=>{});return 1})()`); await s.say(await s.next('h'), true); await nap(1000); expect(arrived.slice(n).map((a) => a.url)).toEqual(['/T-h3']);
-    await run(`fetch('http://localhost:${site.address().port}/payment?token=x',{mode:'no-cors'}).then(()=>1,()=>0)`); expect(await s.pending('h')).toEqual([]); expect(arrived.slice(n)).toHaveLength(1);
+    // A card in the headers of a send: the person is told, on Camoufox in a second question, because its add-on sees headers later.
+    const m = arrived.length; await run(`(()=>{fetch('/T-h4',{method:'POST',body:'x=1',...${h}}).catch(()=>{});return 1})()`); let p = await s.next('h'); if (!p.cardNumber) { await s.say(p, true); p = await s.next('h'); } expect(p).toMatchObject({ method: 'POST', cardNumber: true }); await s.say(p, false); await nap(500); expect(arrived.slice(m)).toEqual([]);
+    await run(`fetch('http://localhost:${site.address().port}/p%61yment?token=x',{mode:'no-cors'}).then(()=>1,()=>0)`); expect(await s.pending('h')).toEqual([]); expect(arrived.slice(n)).toHaveLength(1);
     expect((await s.call('GET', '/egress-gate/audit')).data.entries[0]).toMatchObject({ decision: 'refused', reason: 'your-rule-never-pay-here' });
   }, 60000);
 

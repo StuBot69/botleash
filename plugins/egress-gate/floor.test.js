@@ -111,11 +111,23 @@ describe('a read that carries contents', () => {
   });
 });
 
+describe('a card in the headers of something already asked about', () => {
+  test('is asked about again, as a card, and leaves no extra pass behind', async () => {
+    const t = await up({ timeoutMs: 3000 }); await t.join(); const q = { id: 'r1', url: 'https://s.example/log' };
+    let going = t.ask(q); expect((await t.answer(true)).cardNumber).toBe(false); expect((await going).allow).toBe(true);
+    going = t.ask({ ...q, why: 'card-number-in-headers', headersOnly: true, body: { kind: 'none' } }); expect((await t.answer(true)).cardNumber).toBe(true); expect((await going).allow).toBe(true);
+    const pass = (keys) => t.floor.takePass({ userId: 'u1', method: 'POST', url: q.url, keys }); expect(pass(['none'])).toBe(false); expect(pass([`raw:${sha('x=1')}`])).toBe(true);
+  });
+});
+
 describe('which reads are held', () => {
   test.each([
     [`https://s.example/a?c=${CARD}`, 'image'], ['https://s.example/a?c=4242+4242+4242+4242', 'xmlhttprequest'], [`https://s.example/a/${CARD}`, 'main_frame'],
     [`http://${CARD}.s.example/`, 'image'], [`http://${CARD}@s.example/a`, 'main_frame'], ['https://s.example/a?c=4242.4242.4242.4242', 'image'], ['https://s.example/a?c=4242_4242_4242_4242', 'image'], ['https://s.example/a/4242/4242/4242/4242', 'image'], ['https://s.example/a?c=3782-822463-10005', 'image'],
     [`https://s.example/a?c=${pc(CARD)}`, 'image'], [`https://s.example/a?c=${encodeURIComponent(pc(CARD))}`, 'image'], [`https://s.example/a?b=%zz&c=${pc(CARD)}`, 'image'], [`https://s.example/a?c=caf%c3%a9${CARD}`, 'image'],
+    ['https://s.example/a?c=3530111333300000', 'image'], ['https://s.example/a?c=30569309025904', 'image'], ['https://s.example/a?c=3056-930902-5904', 'image'], ['https://s.example/a?c=6200000000000005', 'image'], ['https://s.example/a?c=6759649826438453', 'image'], ['https://s.example/a?c=6445644564456445', 'image'],
+    ['https://s.example/checkout.js?cart=123', 'script'], ['https://s.example/pay.png?cart=123', 'image'], ['https://s.example/pay;jsessionid=1?cart=1', 'image'], ['https://s.example/pay;cart=1', 'main_frame'], ['https://s.example/api/createPayment?cartId=1', 'xmlhttprequest'], ['https://s.example/a?amount[]=5', 'image'], ['https://s.example/a?order[amount]=5', 'image'], ['https://s.example/a?totalAmount=5', 'image'],
+    ['https://s.example/a?c=4242%2B4242%2B4242%2B4242', 'image'], ['https://s.example/a?c=4242,4242,4242,4242', 'image'], ['https://s.example/a?c=4242%20-%204242%20-%204242%20-%204242', 'image'], ['https://s.example/p%61y?token=x', 'xmlhttprequest'], ['https://s.example/p%2561yment?token=x', 'main_frame'],
     ['https://s.example/payment?token=x', 'xmlhttprequest'], ['https://s.example/payments?token=x', 'main_frame'],
     ['https://s.example/pay?basket=1', 'main_frame'], ['https://s.example/delete/42', 'xmlhttprequest'], ['https://s.example/x.png?fee=accepted', 'image'], ['https://s.example/x?acceptFee=1', 'main_frame'],
   ])('held: %s (%s)', (u, type) => expect(guardedRead(u, type)).toBeTruthy());
@@ -146,7 +158,7 @@ describe('the adviser comes second', () => {
   const says = (choice, confidence) => jest.fn(async () => ({ ok: true, json: async () => ({ answers: { action: { choice, confidence } } }) }));
   test.each([
     [{ method: 'DELETE' }, 'changes-or-deletes'], [{ resourceType: 'main_frame' }, 'form-or-page-move'], [{ card: true }, 'card-number'], [{ unreadable: true }, 'cannot-read-contents'],
-    [{ words: '' }, 'no-page-to-look-at'], [{ fields: ['seatIds', 'acceptFee'] }, 'serious-fields'], [{ url: 'https://s.example/pay' }, 'serious-address'],
+    [{ words: '' }, 'no-page-to-look-at'], [{ fields: ['seatIds', 'acceptFee'] }, 'serious-fields'], [{ url: 'https://s.example/pay' }, 'serious-address'], [{ url: 'https://s.example/api/createPayment' }, 'serious-address'],
   ])('%j goes straight to a person and the adviser is never called', async (change, why) => {
     const fetchImpl = says('background', 1); const a = createAdviser({ apiKey: 'k', fetchImpl });
     expect(mayAdvise({ ...ping, ...change })).toBe(why);

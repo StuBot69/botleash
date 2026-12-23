@@ -5,6 +5,8 @@
  * Anything here that can't be understood throws, and the gate then refuses every session. A misspelt rule that was
  * quietly skipped would be a rule the person believes in and doesn't have.
  */
+import { words } from './facts.js';
+
 const KNOWN = ['neverPay', 'askNewSites', 'approvedSites'];
 export const RULE_REASONS = Object.freeze({ NEVER_PAY: 'your-rule-never-pay-here', NEW_SITE: 'new-site' });
 const bare = (host) => host.replace(/\.$/, '').replace(/^www\./, '');
@@ -23,7 +25,7 @@ function site(text, where) {
 
 /** Fields and addresses that mean money is moving. Narrower than facts.SERIOUS, because a match is refused, not asked about. */
 const MONEY_FIELD = /card.?(num|no\b)|^card$|cvv|cvc|iban|sort.?code|account.?n(o\b|um)|payment|^pay|amount|total|fee(s?$|[A-Z_-])|donat|one.?click|debit|purchase|trial/i;
-const MONEY_PATH = /(^|[/_.-])(pay|payment|payments|charge|purchase|buy|donate|checkout|place-?order|order-?now|book-?now)(?=$|[/_.-])/i;
+const MONEY_PATH = /(^|[/_.;-])(pay|payment|payments|charge|purchase|buy|donate|checkout|place-?order|order-?now|book-?now)(?=$|[/_.;-])/i;
 const MONEY_TOKEN = /["'=:](tok|pm|src|card|pi|seti)_[a-z0-9]/i; // a card already swapped for a code
 
 export function parseRules(raw) {
@@ -42,7 +44,7 @@ export function parseRules(raw) {
     neverPayHere: (...urls) => neverPay.length > 0 && urls.some((u) => u && on(neverPay, siteOf(u))),
     looksLikePayment: ({ card, why, fields, url, text }) => {
       if (card || /^card-number/.test(why ?? '')) return true;
-      let where = ''; try { where = new URL(url).pathname; } catch { /* judged on the rest */ }
+      let where = ''; try { where = words(new URL(url).pathname); } catch { /* judged on the rest */ }
       return (fields ?? []).some((f) => MONEY_FIELD.test(f.split('.').at(-1))) || MONEY_PATH.test(where) || MONEY_TOKEN.test(text ?? '');
     },
   };

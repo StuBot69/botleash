@@ -87,6 +87,12 @@ async function up({ timeoutMs = 3000, ...more } = {}) {
 }
 const ONE = at('email=sam@example.com&n=1'); const TWO = at('email=sam@example.com&n=2');
 
+test('a short postcode is found in base64 and hex too, and look-alikes are not', () => {
+  const short = createDetails(compileDetails({ postcode: ['M1 1AE'] })); const hex = (t) => Buffer.from(t).toString('hex');
+  for (const q of [b64('m11ae'), encodeURIComponent(b64('m11ae')), 'bTExYWU', hex('m11ae'), hex('M1 1AE')]) expect([q, short.find(at(`d=${q}`))]).toEqual([q, [POST]]);
+  for (const q of [b64('hello'), hex('hello'), 'abcdefg', '1234567890']) expect(short.find(at(`d=${q}`))).toEqual([]);
+});
+
 describe('asking', () => {
   test('the add-on gets the patterns over the private line only: not on disk, not without the key', async () => {
     const t = await up(); expect(t.told).toEqual({ details: true, sites: false });

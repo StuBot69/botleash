@@ -16,6 +16,7 @@
  */
 
 import { normalizeMethod } from './policy.js';
+import { hasCard, plainUrl } from './facts.js';
 
 /** Decisions kept before the oldest are dropped. */
 export const DEFAULT_AUDIT_CAPACITY = 1000;
@@ -29,7 +30,7 @@ export function createAuditLog({ capacity = DEFAULT_AUDIT_CAPACITY, now = () => 
     const row = hide({
       at: now(),
       method: normalizeMethod(entry.method),
-      url: entry.url,
+      url: hasCard(entry.url) ? plainUrl(entry.url) : entry.url, // a card number is never kept, not even in memory
       decision: entry.decision,
       reason: entry.reason,
       // Attribution. An allow must be traceable to a person; a refusal should

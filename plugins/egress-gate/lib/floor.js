@@ -129,7 +129,7 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
     const body = q.body ?? { kind: 'unreadable' };
     const bodyKey = body.kind === 'raw' ? `raw:${body.sha}` : body.kind === 'form' ? formKey(body.form) : body.kind;
 
-    if (userId !== null && q.id && sameAgain(q, method, url, bodyKey)) return true;
+    if (userId !== null && q.id && !q.headersOnly && sameAgain(q, method, url, bodyKey)) return true; // headersOnly: the add-on has just found a card in the headers of a request already asked about
 
     let query = ''; try { query = new URL(url).search; } catch { /* described as unreadable below */ }
     // What else there is to ask about, beyond sending data: the person's own details in the address, and a new site.
@@ -145,7 +145,7 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
 
     const facts = describeBody({ text: body.text, form: body.form, query });
     if (body.kind === 'unreadable' || (body.kind === 'raw' && body.text === null)) facts.readable = false;
-    if (/^card-number/.test(q.why ?? '')) facts.card = true; // so the question says so, wherever the number was
+    if (q.card || /^card-number/.test(q.why ?? '')) facts.card = true; // so the question says so, wherever the number was
     const row = {
       method, url, hasBody, userId, sessionKey: userId, tabId: null, resourceType: q.type, isNavigation: q.type === 'main_frame',
       fingerprint: { bytes: body.bytes ?? 0, digest: body.sha ? body.sha.slice(0, 16) : body.kind === 'form' ? bodyKey.slice(5, 21) : null },
@@ -153,7 +153,7 @@ export function createFloor({ approval, audit, details = null, rules = parseRule
       heldBecause: q.why ?? (!read ? (q.from ? 'later-step-of-a-redirect' : 'sends-data') : found.length ? 'carries-your-details' : RULE_REASONS.NEW_SITE), redirectedFrom: q.from ? hide(plainUrl(q.from)) : null,
     };
     // Told at the moment of answering, not of asking: a person may take longer than the redirect watcher waits.
-    const allow = (reason, extra = {}) => { noteSeen({ method, url }); stats.floorAllowed += 1; audit.record({ ...row, decision: 'allowed', reason, ...extra }); if (!read) leavePass(userId, method, url, bodyKey); if (q.id) { if (approved.size > 500) approved.clear(); approved.set(q.id, { method, url, key: bodyKey, store: q.store, until: now() + passTtlMs }); } return true; };
+    const allow = (reason, extra = {}) => { noteSeen({ method, url }); stats.floorAllowed += 1; audit.record({ ...row, decision: 'allowed', reason, ...extra }); if (!read && !q.headersOnly) leavePass(userId, method, url, bodyKey); if (q.id) { if (approved.size > 500) approved.clear(); approved.set(q.id, { method, url, key: bodyKey, store: q.store, until: now() + passTtlMs }); } return true; };
     const refuse = (reason, extra = {}) => { noteSeen({ method, url }); stats.floorRefused += 1; audit.record({ ...row, decision: 'refused', reason, ...extra }); return false; };
     if (q.socket) return refuse(FLOOR_REASONS.SOCKET);
     if (BROWSER_REPORTS.includes(q.type)) return refuse(FLOOR_REASONS.REPORT);
